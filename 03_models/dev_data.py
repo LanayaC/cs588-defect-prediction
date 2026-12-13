@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "01_data" / "eda"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # repo root, for seeds.py
 from common import PROJECTS, REPO  # noqa: E402,F401  (PROJECTS re-exported)
 
 FACTS = ["loc", "methods", "max_ccn", "changes_12m", "authors_12m", "past_fixes"]

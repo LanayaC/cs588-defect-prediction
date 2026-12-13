@@ -24,6 +24,7 @@ on Google Drive.
 | `build_snapshots.py` | `data/processed/snapshots_<p>.parquet`: one row per (date, production Java file) with the six facts, the case (Table 3), the LLM item lists, and the label (empty on the final-test dates) |
 | `export_tables.py --csv` | `data/export/`: commits, file_actions, files, issues, comments, issue_events (46 MB for 2 projects; for the team Drive zip) |
 | `eda/` | EDA steps 0-9; findings and decisions in [eda/EDA_REPORT.md](eda/EDA_REPORT.md) |
+| `checksums.py --check` | compares every file in `data/export/` and `data/processed/` with `data_checksums.sha256` (committed). Source, dump MD5 and build commit: [PROVENANCE.md](PROVENANCE.md) |
 
 Projects: manifoldcf and cayenne (backups: tika and nutch); see the EDA report.
 

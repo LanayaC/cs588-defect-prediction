@@ -1,0 +1,6 @@
+# Byte-identical on every OS: these files' hashes are part of the study's record.
+02_llm/prompts/** text eol=lf
+02_llm/llm_config.json text eol=lf
+*.sha256 text eol=lf
+requirements.lock text eol=lf
+.python-version text eol=lf

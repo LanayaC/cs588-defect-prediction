@@ -1,0 +1,123 @@
+"""Checks for the LLM runner: prompt versions, request keys, the response cache, and reading
+answer probabilities from token logprobs. No model is run.
+Usage: .venv/Scripts/python.exe -m pytest 02_llm/test_llm.py -q
+"""
+import copy
+import math
+
+import pandas as pd
+import pytest
+
+import llm
+import run_qwen
+
+
+def test_prompts_match_their_recorded_versions():
+    for pid in llm.KIND_PROMPT.values():
+        p = llm.load_prompt(pid)                   # raises if the text changed without a new version
+        assert p["version"] and len(p["sha256"]) == 64
+
+
+def test_prompt_hash_ignores_crlf_checkout(tmp_path, monkeypatch):
+    for f in ("fix_item.txt", "fix_item.schema.json"):
+        (tmp_path / f).write_bytes((llm.PROMPTS / f).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(llm, "PROMPTS", tmp_path)
+    crlf = llm.prompt_hash("fix_item")
+    monkeypatch.undo()
+    assert crlf == llm.prompt_hash("fix_item")
+
+
+def fake_request(text="hello", temperature=0.0):
+    cfg = llm.load_config()
+    cfg["sampling"]["temperature"] = temperature
+    p = llm.load_prompt("commit_message")
+    return llm.make_request(cfg, p, "{{ messages[0].content }}|{{ messages[1].content }}", text)
+
+
+def test_request_key_changes_with_any_input():
+    k = llm.request_key(fake_request())
+    assert k == llm.request_key(fake_request())
+    assert k != llm.request_key(fake_request(text="hello!"))
+    assert k != llm.request_key(fake_request(temperature=0.1))
+
+
+class FakeTok:
+    def encode(self, s, add_special_tokens=False):
+        return type("E", (), {"ids": list(range(len(s)))})()
+
+
+def test_cache_calls_the_model_only_for_unsaved_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr(llm, "RESPONSES", tmp_path)
+    reqs = {}
+    rows = []
+    for i, t in enumerate(["a", "b", "c"]):
+        r = fake_request(t)
+        k = llm.request_key(r)
+        reqs[k] = r
+        rows.append(dict(input_id=f"i{i}", kind="commit", key=k, prompt_id="commit_message",
+                         prompt_version="v1", prompt_sha256="x"))
+    rows = pd.DataFrame(rows)
+    calls = []
+
+    def generate(batch):
+        calls.append(len(batch))
+        return [{"text": "{}", "token_ids": [], "finish_reason": "stop", "logprobs": []} for _ in batch]
+    run_qwen.generate_missing(rows, reqs, FakeTok(), generate, "run1")
+    assert calls == [3] and all(llm.response_path(k).exists() for k in rows.key)
+    saved = [llm.load_response(k) for k in rows.key]
+    assert all(s["prompt_sha256"] == "x" and s["request"]["prompt_text"] for s in saved)
+    todo = rows[[not llm.response_path(k).exists() for k in rows.key]]
+    assert todo.empty                                  # a re-run has nothing to send
+
+
+def response(tokens, alternatives):
+    """A response in the saved format; alternatives: {position: [(token, logprob), ...]}."""
+    vocab = sorted(set(tokens) | {t for alts in alternatives.values() for t, _ in alts})
+    tid = {t: i for i, t in enumerate(vocab)}
+    lps = [[[tid[t], lp, r + 1, t] for r, (t, lp) in enumerate(alternatives.get(i, [(tok, 0.0)]))]
+           for i, tok in enumerate(tokens)]
+    return {"text": "".join(tokens), "token_ids": [tid[t] for t in tokens], "logprobs": lps,
+            "finish_reason": "stop"}, (lambda ids: "".join(vocab[i] for i in ids))
+
+
+def test_value_probs_reads_the_answer_token_and_normalises_over_allowed_values():
+    toks = ['{"', 'high_risk_kind', '":"', 'yes', '","', 'cause_unclear', '":"', 'no', '","', 'partial_fix',
+            '":"', 'no', '","', 'evidence', '":{"', 'high_risk_kind', '":"', 'race condition', '","',
+            'cause_unclear', '":"', '","', 'partial_fix', '":"', '"}}']
+    resp, decode = response(toks, {3: [("yes", -0.2), ("no", -1.8), ("y", -5.0), ("maybe", -6.0)],
+                                   7: [("no", -0.01), ("yes", -4.6)]})
+    schema = llm.load_prompt("fix_item")["schema"]
+    row = llm.parse_response(resp, schema, decode)
+    a, b, c = math.exp(-0.2), math.exp(-5.0), math.exp(-1.8)
+    assert row["json_ok"] and row["high_risk_kind"] == "yes"
+    assert row["high_risk_kind_p_yes"] == pytest.approx((a + b) / (a + b + c))
+    assert row["cause_unclear_p_yes"] == pytest.approx(math.exp(-4.6) / (math.exp(-4.6) + math.exp(-0.01)))
+    assert row["partial_fix"] == "no" and row["partial_fix_covered"] is False   # only "no" in its top-k
+    assert row["high_risk_kind_evidence"] == "race condition"
+
+
+def test_type_probabilities_over_four_values():
+    toks = ['{"', 'type', '":"', 'fix', '","', 'workaround', '":"', 'no', '","', 'evidence', '":{"',
+            'type', '":"', 'Fix', ' bug', '","', 'workaround', '":"', '"}}']
+    resp, decode = response(toks, {3: [("fix", -0.1), ("clean", -2.5), ("behavior", -3.0), ("unc", -3.5)]})
+    row = llm.parse_response(resp, llm.load_prompt("commit_message")["schema"], decode)
+    z = sum(math.exp(x) for x in (-0.1, -2.5, -3.0, -3.5))
+    assert row["type"] == "fix" and row["type_covered"]
+    assert row["type_p_fix"] == pytest.approx(math.exp(-0.1) / z)
+    assert row["type_p_cleanup"] == pytest.approx(math.exp(-2.5) / z)
+
+
+def test_truncated_json_still_gives_the_answers():
+    toks = ['{"', 'type', '":"', 'cleanup', '","', 'workaround', '":"', 'yes', '","', 'evidence', '":{"', 'type']
+    resp, decode = response(toks, {7: [("yes", -0.5), ("no", -1.0)]})
+    row = llm.parse_response(resp, llm.load_prompt("commit_message")["schema"], decode)
+    assert not row["json_ok"] and row["type"] == "cleanup" and row["workaround"] == "yes"
+
+
+def test_config_pins_greedy_non_thinking_generation():
+    cfg = llm.load_config()
+    assert cfg["sampling"]["temperature"] == 0.0 and cfg["chat_template"]["enable_thinking"] is False
+    assert cfg["engine"]["generation_config"] == "vllm"     # ignore the model's sampling defaults
+    assert len(cfg["revision"]) == 40 and cfg["vllm_version"].count(".") == 2
+    c2 = copy.deepcopy(cfg)
+    assert c2 == cfg

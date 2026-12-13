@@ -22,6 +22,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "03_models"))
 from dev_data import PROJECTS, REPO, load_dev  # noqa: E402
+import seeds  # noqa: E402  (repo root, put on sys.path by dev_data)
 from metrics import average_precision, eq1, reading_order, recall_at_budget  # noqa: E402
 
 N_RANDOM = 20
@@ -63,7 +64,7 @@ def main():
         # the score file must cover exactly the middle dates and files
         assert sorted(sc.date.unique()) == sorted(mid.date.unique()), "score file dates != middle dates"
         assert len(sc) == len(mid) and int(sc.label.sum()) == int(mid.label.sum())
-        rng = np.random.default_rng(42)
+        rng = np.random.default_rng(seeds.RANDOM_BASELINE)
         for d, day in sc.groupby("date", sort=True):
             rows.append({"project": p, "date": d.date(), **evaluate_date(day.reset_index(drop=True), rng)})
     per = pd.DataFrame(rows)

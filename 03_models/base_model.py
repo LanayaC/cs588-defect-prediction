@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from dev_data import FACTS, PROJECTS, REPO, load_dev
+import seeds  # noqa: E402  (repo root, put on sys.path by dev_data)
 
 PARAMS = dict(
     objective="binary",
@@ -23,7 +24,7 @@ PARAMS = dict(
     num_leaves=31,
     min_child_samples=20,      # at least 20 files per leaf
     class_weight=None,         # no class weights
-    random_state=42,
+    random_state=seeds.LIGHTGBM,
     deterministic=True,
     force_row_wise=True,       # LightGBM asks for this together with deterministic=True
     n_jobs=1,

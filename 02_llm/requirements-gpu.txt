@@ -1,0 +1,10 @@
+# GPU machine only (Linux x86_64, NVIDIA; vLLM ships Linux wheels only). Separate venv, Python 3.13.1.
+# vllm 0.35.0 itself pins torch==2.14.0 and xgrammar==0.2.9. Every generating run of
+# 02_llm/run_qwen.py stores the full `pip freeze --all` of this environment in
+# data/llm/runs/<run_id>.json, next to the responses it produced.
+vllm==0.35.0
+tokenizers==0.23.3
+Jinja2==3.1.6
+pandas==3.1.1
+pyarrow==26.0.1
+numpy==2.5.5

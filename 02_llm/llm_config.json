@@ -1,0 +1,47 @@
+{
+  "model": "Qwen/Qwen3-8B-AWQ",
+  "revision": "4da05a8edb55c6046cce958586c33b61da07bb79",
+  "files_sha256": {
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+    "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+    "config.json": "7457674d8044143cd4159e47deecf28fd6698a9826569094b60d7bead8f351ee",
+    "model-00001-of-00002.safetensors": "6e112429856bc65e3837a9f38d6f6b71ffdda832cb46299a12f4fa8f6352516e",
+    "model-00002-of-00002.safetensors": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff"
+  },
+  "vllm_version": "0.35.0",
+  "chat_template": {
+    "source": "chat_template in tokenizer_config.json at the revision above",
+    "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+    "enable_thinking": false,
+    "add_generation_prompt": true
+  },
+  "input_cap_tokens": 6000,
+  "engine": {
+    "seed": 0,
+    "dtype": "float16",
+    "max_model_len": 8192,
+    "max_logprobs": 20,
+    "logprobs_mode": "raw_logprobs",
+    "generation_config": "vllm"
+  },
+  "env": {
+    "VLLM_BATCH_INVARIANT": "1"
+  },
+  "sampling": {
+    "n": 1,
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "min_p": 0.0,
+    "repetition_penalty": 1.0,
+    "max_tokens": 300,
+    "logprobs": 20,
+    "seed": 0,
+    "skip_special_tokens": true
+  },
+  "structured_outputs": {
+    "disable_any_whitespace": true,
+    "disable_additional_properties": true
+  }
+}

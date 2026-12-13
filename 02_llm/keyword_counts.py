@@ -26,6 +26,7 @@ import pandas as pd
 
 from items import EXPORT, REPO, Texts, dev_item_lists
 from dev_data import PROJECTS  # noqa: E402  (on sys.path via items)
+import seeds  # noqa: E402  (repo root, on sys.path via dev_data)
 
 OUT = REPO / "outputs" / "02_llm"
 N_EXAMPLES = 3          # printed per label
@@ -109,7 +110,7 @@ def main():
          f"fix {T.commits.at[c, 'hash'][:8]} as of {d.date()}") if k == "fix" else f"commit {T.commits.at[c, 'hash'][:8]}"
         for k, c, d in zip(items.kind, items.commit_id, items.date)]
 
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seeds.KEYWORD_EXAMPLES)
     N = items.groupby(["project", "kind"]).size()
     colname = {(p, k): f"{p} {KIND_NAME[k]} (n={N[(p, k)]:,})" for p in PROJECTS for k in ("fix", "commit")}
     table, terms_out, examples_out = [], [], []
@@ -143,7 +144,7 @@ def main():
             cnt.update({m.group(0).lower() for m in rx.finditer(s)})
         terms_out += [{"label": key, "term": t, "items": n} for t, n in cnt.most_common()]
         for (p, k), g in items[hit].groupby(["project", "kind"]):
-            pick = g.sample(min(N_SAVED, len(g)), random_state=42)
+            pick = g.sample(min(N_SAVED, len(g)), random_state=seeds.KEYWORD_EXAMPLES)
             examples_out += [{"label": key, "project": p, "kind": k, "item": i, "snippet": snippet(s, rx)}
                              for i, s in zip(pick.label_id, src[pick.index])]
         items.loc[hit, f"{key}_snip"] = [snippet(s, rx) for s in src[hit]]
@@ -171,7 +172,8 @@ def main():
         t = terms[terms.label == key].head(8)
         print(f"  {key}: " + ", ".join(f"{a} {b:,}" for a, b in zip(t.term, t["items"])))
 
-    print(f"\n{N_EXAMPLES} random matching examples per label (seed 42; [[...]] = first match):")
+    print(f"\n{N_EXAMPLES} random matching examples per label (seed {seeds.KEYWORD_EXAMPLES}; "
+          f"[[...]] = first match):")
     for key, name, *_, main in LABELS:
         if not main:
             continue
