@@ -50,7 +50,9 @@ def test_frames_removed_but_exception_kept():
     ("L1", "fix race condition in the job queue", True),
     ("L1", "added a trace statement", False),
     ("L1", "IThreadContext threadContext = ...", False),
-    ("L1", "NPE when the folder is empty", True),
+    ("L1", "NPE when the folder is empty", False),               # null pointers are not fact 1
+    ("L1", "java.lang.NullPointerException at startup", False),
+    ("L1", "ArrayIndexOutOfBoundsException in the parser", True),
     ("L1a", "worker threads deadlock on shutdown", True),
     ("L1a", "ERROR (Worker thread '8') - Error tossed", False),   # log-line thread name
     ("L1a", "the threads are started twice", False),

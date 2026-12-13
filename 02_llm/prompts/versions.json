@@ -1,14 +1,23 @@
 {
   "fix_item": {
-    "version": "v1",
-    "sha256": "85fe329e397c86a6cc760ef96821f1eb68202d0913390948d16e5fe8470e36bf",
+    "version": "v2",
+    "sha256": "0e78a32ccb937f8365165b6efdf5a5ca910b2d3f4cec988976a04518c00cd6ff",
     "date": "2026-12-13",
-    "note": "first version"
+    "note": "null pointers no longer count for high_risk_kind (team decision)",
+    "history": [
+      {
+        "version": "v1",
+        "sha256": "85fe329e397c86a6cc760ef96821f1eb68202d0913390948d16e5fe8470e36bf",
+        "date": "2026-12-13",
+        "note": "first version"
+      }
+    ]
   },
   "commit_message": {
     "version": "v1",
     "sha256": "1cd141f126fa3e36919e74387fe8c1de80c35ce41fe82850ea60cef7697e8123",
     "date": "2026-12-13",
-    "note": "first version"
+    "note": "first version",
+    "history": []
   }
 }

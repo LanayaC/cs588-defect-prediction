@@ -3,8 +3,8 @@
 Per input in data/llm/inputs.parquet (every date), with stack-trace frames removed first
 (keyword_counts.FRAMES). Patterns are the ones checked in keyword_counts.py:
   fix inputs
-    kw_high_risk_kind   fact 1, label-1 pattern: concurrency / boundary / resource / null
-                        pointer (no bare "thread")
+    kw_high_risk_kind   fact 1, label-1 pattern: concurrency / boundary / resource (no bare
+                        "thread", no null pointer)
     kw_cause_unclear    fact 2, label-3 pattern
     kw_partial_fix      fact 3, label-2 pattern
   commit inputs

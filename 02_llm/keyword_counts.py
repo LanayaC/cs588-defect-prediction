@@ -11,9 +11,11 @@ Matching is case-insensitive. Stack-trace frames ("at pkg.Class.method(File.java
 anywhere in the text) are removed first, because almost every Java stack trace contains
 "Thread". Labels 4-5 look at the commit message only; label 6 applies to commit items only
 (fix items are validated fixes with an issue link by definition) and reuses the fix-like
-regex of 05_text_eda.py. Extra rows: label 1 split into its four parts, and label 2 on the
-commit message only. Label 1 leaves out the bare words thread/threads/threaded/threading
-(log-line thread names); compounds such as thread-safe and multi-threaded still count.
+regex of 05_text_eda.py. Extra rows: label 1 split into its three parts, null pointer
+(not part of label 1, shown for reference), and label 2 on the commit message only.
+Label 1 leaves out the bare words thread/threads/threaded/threading (log-line thread names);
+compounds such as thread-safe and multi-threaded still count. Null pointers were taken out
+of label 1 (fact 1) on 2026-12-13.
 
 Output (git-ignored): outputs/02_llm/keyword_counts.csv, keyword_terms.csv, keyword_examples.csv
 Usage: .venv/Scripts/python.exe 02_llm/keyword_counts.py
@@ -44,8 +46,8 @@ L1_PARTS = {   # label 1 is the union of these; each is also reported as a break
                            r"|\bracy\b|\bsynchroni[sz]|\bconcurren"),
     "L1b": ("boundary", r"off[- ]by[- ]one|overflow|IndexOutOfBounds|out of bounds"),
     "L1c": ("resource", r"\bleak|not closed|never closed|unclosed|too many open files|OutOfMemory|out of memory"),
-    "L1d": ("null pointer", r"\bNPE\b|null ?pointer"),
 }
+NULL_POINTER = r"\bNPE\b|null ?pointer"   # not part of label 1; reported for reference
 L2_PATTERN = (r"work-?around|\btemporar(?:y|ily)\b|partial(?:ly)? fix|fix(?:es|ed)? partially|\bfollow[- ]?up\b"
               r"|\bfor now\b|\bhack|\bstop-?gap|\bband-?aid|\binterim\b")
 
@@ -53,6 +55,7 @@ L2_PATTERN = (r"work-?around|\btemporar(?:y|ily)\b|partial(?:ly)? fix|fix(?:es|e
 LABELS = [
     ("L1", "Concurrency / boundary / resource bug", "text", "|".join(p for _, p in L1_PARTS.values()), True),
     *[(k, f"  of which {name}", "text", p, False) for k, (name, p) in L1_PARTS.items()],
+    ("L1d", "  null pointer (not part of label 1)", "text", NULL_POINTER, False),
     ("L2", "Partial / temporary / workaround fix", "text", L2_PATTERN, True),
     ("L2m", "  same, commit message only", "message", L2_PATTERN, False),
     ("L3", "Unclear cause / intermittent / can't reproduce", "text",

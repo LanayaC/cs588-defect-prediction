@@ -10,7 +10,7 @@ We test whether this improves recall at 20% of lines of code.
 ## Status
 - Data prepared and checked.
 - Base model evaluated on the middle dates.
-- LLM step prepared (prompts v1, 4,341 inputs); Qwen not run yet.
+- LLM step prepared (fix_item prompt v2, commit_message v1; 4,341 inputs); Qwen not run yet.
 - The newest 3 dates (final test) are still closed.
 
 ## Folders

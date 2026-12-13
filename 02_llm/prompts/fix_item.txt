@@ -4,13 +4,14 @@ Rules
 - Answer "yes" only if the text explicitly says so, and copy the words that show it into "evidence". If it is only hinted at, or you would have to guess, answer "no".
 - Use only the text given. Do not use anything you may know about the project or the issue.
 - Issue keys are replaced by ISSUE-1, ISSUE-2, ... . Long texts are cut at a length limit; judge only what is shown.
-- A log line or stack trace is evidence only of what it names. A thread name in a log line (for example "Worker thread '8'") does not make a bug a concurrency bug; an exception name such as NullPointerException or OutOfMemoryError does say what failed.
+- A log line or stack trace is evidence only of what it names. A thread name in a log line (for example "Worker thread '8'") does not make a bug a concurrency bug; an exception name such as OutOfMemoryError or ArrayIndexOutOfBoundsException does say what failed.
 
 Questions
 1. high_risk_kind: Is the bug a concurrency, boundary or resource problem?
    - Concurrency: a race condition, deadlock or livelock; missing or wrong synchronization or locking; code that is not thread-safe; a failure caused by several threads or processes using the same data at the same time.
-   - Boundary: an off-by-one error; a numeric overflow or underflow; an index or array out of bounds; a wrong result at a limit or edge value (empty, zero, maximum); a null value that is not handled (for example a NullPointerException).
+   - Boundary: an off-by-one error; a numeric overflow or underflow; an index or array out of bounds; a wrong result at a limit or edge value (empty, zero, maximum).
    - Resource: a leak of memory, connections, file handles or threads; a stream, file, connection or lock that is not closed or released; running out of memory, connections or file handles.
+   A null value that is not handled (for example a NullPointerException) does not count as any of these by itself.
 2. cause_unclear: Is the cause unclear, the failure intermittent, or the bug not reproduced? Answer "yes" if the text says the failure happens only sometimes, randomly or intermittently (flaky tests included), that someone could not reproduce it, or that the cause is unknown or not understood.
 3. partial_fix: Is this fix admitted to be partial, temporary or a workaround? Answer "yes" if the commit message or a comment says that this fix is partial or incomplete, temporary, a workaround, a hack or a stopgap, or that a proper fix is still to come. A workaround that users apply on their own side does not count, and neither does a word like "temporary" that describes something other than the fix (for example a temporary file or a temporary ID).
 

@@ -39,4 +39,5 @@ Outputs (git-ignored), all in `data/llm/`:
 Run everything through `reproduce.py` (see the root README), or one stage with, for example,
 `.venv/Scripts/python.exe reproduce.py --only llm-inputs`.
 
-Status: prompts v1 written; 4,341 inputs built; Qwen not run yet.
+Status: prompts written (fix_item v2: null pointers do not count for fact 1; commit_message
+v1); 4,341 inputs built; Qwen not run yet.
