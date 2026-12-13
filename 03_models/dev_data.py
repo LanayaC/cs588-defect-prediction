@@ -17,13 +17,15 @@ DEV_GROUPS = ("oldest", "middle")
 COLUMNS = ["project", "date", "group_name", "path", "file_id", *FACTS, "label"]
 
 
-def load_dev(project: str, groups) -> pd.DataFrame:
-    """Rows of `project` for the given date groups (subset of oldest/middle), label as int."""
+def load_dev(project: str, groups, extra_columns=()) -> pd.DataFrame:
+    """Rows of `project` for the given date groups (subset of oldest/middle), label as int.
+    `extra_columns`: more snapshot columns to read, e.g. the LLM item lists."""
     groups = [groups] if isinstance(groups, str) else list(groups)
     if not groups or not set(groups) <= set(DEV_GROUPS):
         raise ValueError(f"only {DEV_GROUPS} can be loaded; the newest dates are the closed final test")
     f = REPO / "data" / "processed" / f"snapshots_{project}.parquet"
-    df = pd.read_parquet(f, columns=COLUMNS, filters=[("group_name", "in", groups)])
+    columns = COLUMNS + [c for c in extra_columns if c not in COLUMNS]
+    df = pd.read_parquet(f, columns=columns, filters=[("group_name", "in", groups)])
     assert set(df.group_name) == set(groups), f"missing groups in {f.name}"
     assert df.label.notna().all(), "empty label on a development date"
     df["label"] = df.label.astype(int)
