@@ -188,5 +188,6 @@ bash 01_data/mongo.sh start                       # portable MongoDB 4.4 (see 01
 .venv/Scripts/python.exe 01_data/eda/04_lineage_check.py
 .venv/Scripts/python.exe 01_data/eda/05_text_eda.py      # needs data/tokenizer/tokenizer.json
 .venv/Scripts/python.exe 01_data/eda/06_manual_inputs.py
+.venv/Scripts/python.exe 01_data/eda/07_check_snapshots.py  # parquet vs this report; exit 1 on mismatch
 ```
 Outputs (tables, plots, logs) go to `outputs/eda/` (git-ignored).

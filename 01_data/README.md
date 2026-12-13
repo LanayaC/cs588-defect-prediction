@@ -6,7 +6,7 @@ Data is not stored here. Teammates get the exported CSVs as a dated zip
 on Google Drive.
 
 ## Local setup (Windows, Git Bash)
-- Python: the project `.venv` (Python 3.14).
+- Python: the project `.venv` (Python 3.13).
 - Portable MongoDB 4.4.29 + database tools 100.9.5, unzipped into `data/mongodb/`
   (git-ignored, no admin rights or Windows service needed).
 - SmartSHARK 2.2 small backup in `data/raw/smartshark_2_2_small.agz` (39 GB,
