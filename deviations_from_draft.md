@@ -12,6 +12,7 @@ made on the oldest and middle dates only, before the freeze; the newest 3 dates 
 | D3 | Hand check | Before the full run, prompt frozen if kappa >= 0.6, revised at most twice | After the full run, as a validation of the frozen prompt | 2026-12-15 |
 | D4 | LLM facts in the re-scoring models | Counts / yes-no flags | Sums of the LLM's answer probabilities; yes-counts reported alongside | 2026-12-15 |
 | D5 | Comparison for the LLM effect | Model #2 vs model #1 | Also against a control: model #2 with no LLM facts, trained on the same files | 2026-12-15 (addition) |
+| D6 | Final test | Freeze everything, then open the newest 3 dates once | **Opened early, before the freeze** (user decision); see below | 2026-12-15 |
 | O1 | Selector training target | Per-file "which score was closer to the truth" | Rank-based: change in recall when the file's score is swapped (details open, see below) | Direction decided 2026-12-15 |
 | O2 | Re-scoring rule (draft Step 7 scale check) | Chosen files get model #2's score | **Open**: raw / quantile / ratio compared, see below | Pending |
 
@@ -131,3 +132,38 @@ made on the oldest and middle dates only, before the freeze; the newest 3 dates 
 
   ("none" here uses the rolling base model, so it differs from the fixed base evaluation.) Few positives per date: these
   differences are within noise. Quantile is the only rule that keeps the base scale by construction.
+
+## D6. Final test opened early (2026-12-15)
+- **Draft:** freeze models, prompts and rules, then open the newest 3 dates once.
+- **As run:** opened on 2026-12-15 at the user's request, **before** the open decisions (O1 target, O2 swap rule,
+  more training dates) were settled. Any change made after this point was made with the test results known and
+  must be reported as such. Code: `04_eval/final_labels.py`, `04_eval/final_test.py`.
+- **Labels:** rebuilt from the exported tables with the rule of `01_data/build_snapshots.py`, but with SmartSHARK's
+  rename records only: the git repos (git-detected renames) are not on this machine. On the oldest and middle dates,
+  where the stored labels are known, the rebuild agrees on 99.99% (manifoldcf) and 99.97% (cayenne) of rows; it misses
+  1 of 297 and 6 of 365 positives.
+- **cayenne 2017-01-01 is unusual:** 350 of 1,899 files are positive (18%, vs 1-3% elsewhere). Three large commits that
+  SmartSHARK marks as validated bug fixes touch 198, 119 and 65 files (the first is "Global Modeler update and bug
+  fixing", a tangled commit). The label rule is kept as is; results are also shown without this date.
+- **Setup:** base and re-scoring models trained on all oldest + middle dates; selectors as fit on the middle dates;
+  budget 10% of files (57-200 calls per date); all three swap rules; placebo = C with LLM facts shuffled between files
+  (20 shuffles); 95% paired bootstrap over files within dates (1,000 repeats).
+- **Pooled recall at 20% LOC over the 3 test dates:**
+
+  | Project, rule | positives | none | random | A | near line | B | C | placebo |
+  |---|---|---|---|---|---|---|---|---|
+  | manifoldcf, raw | 38 | 0.263 | 0.171 | 0.158 | 0.158 | 0.158 | 0.237 | 0.287 |
+  | manifoldcf, quantile | 38 | 0.263 | 0.171 | 0.158 | 0.158 | 0.158 | 0.237 | 0.288 |
+  | manifoldcf, ratio | 38 | 0.263 | 0.299 | 0.289 | 0.289 | 0.316 | 0.316 | 0.311 |
+  | cayenne, raw | 422 | 0.206 | 0.198 | 0.204 | 0.204 | 0.204 | 0.209 | 0.204 |
+  | cayenne, quantile | 422 | 0.206 | 0.200 | 0.204 | 0.201 | 0.206 | 0.201 | 0.196 |
+  | cayenne, ratio | 422 | 0.206 | 0.196 | 0.190 | 0.197 | 0.206 | 0.201 | 0.203 |
+  | cayenne without 2017-01-01, quantile | 72 | 0.208 | 0.217 | 0.250 | 0.250 | 0.208 | 0.222 | 0.229 |
+
+- **Main comparison C - A (95% interval):** manifoldcf quantile +0.079 [-0.033, +0.156]; cayenne quantile -0.002
+  [-0.027, +0.030]. **C - placebo:** manifoldcf quantile -0.051 [-0.094, +0.049]; cayenne quantile +0.005 [-0.008, +0.017].
+  All intervals include 0 (`outputs/04_eval/final_test_differences.csv` has every rule and comparison).
+- **Reading against the draft's win rule** (C beats A and the placebo by >= 2 points, interval above 0): **not met** in
+  either project under any rule. On manifoldcf C beats A by about 8 points but the placebo does as well or better, which
+  is the draft's outcome 3 ("not the LLM's reading"); re-scoring with recent-commit history (A, B) lowers recall there
+  below no LLM at all. On cayenne all methods are within 1 point of each other.
