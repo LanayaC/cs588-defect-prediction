@@ -84,3 +84,20 @@ Their versions and hashes are in `prompts/versions.json`. Each saved response an
 Greedy decoding on another GPU, driver or batch mix can still change a token, because of
 floating-point differences. The saved responses are what the study used. Anyone with the
 same inputs, prompts and settings reads them by key and gets the same answers.
+
+## Run record (2026-12-15, RTX 5070 Ti 16 GB, WSL2 Ubuntu 24.04, driver 616.92)
+- **Environment:** Python 3.13.1, vLLM 0.35.0, torch 2.14.0+cu130 (sm_120 supported).
+  `requirements-gpu.txt` cannot be installed as written: vllm 0.35.0 needs numba 0.65.0, which
+  needs numpy < 2.5, and the file pins numpy 2.5.5. Installed with an override to numpy 2.4.6;
+  every other pin resolved unchanged. numpy is not part of the request key; the run manifests
+  record the full `pip freeze`.
+- **Dry run:** 4,341 requests, 2,801,106 prompt tokens, longest 6,646. The 2.79 M / 6,633 above
+  were measured with fix_item v1; v2 is 13 tokens longer (798 x 13 = 10,374), which accounts for
+  the whole difference.
+- **Smoke test (20 calls, run 20261215T103855Z):** all four checks pass on 20/20: JSON parses,
+  answers before evidence, covered at every answer token, no probability exactly 0 or 1.
+- **Repeatability (step 4):** the same 20 requests run again (run 20261215T104017Z) gave identical
+  text, token ids and top-20 logprobs on 20/20. `VLLM_BATCH_INVARIANT=1` works with the AWQ kernels;
+  `llm_config.json` unchanged. The second set is kept apart in `data/llm/repeatability/`.
+- **Full run (run 20261215T105353Z):** 4,321 new responses in about 7 minutes; with the smoke test,
+  4,341/4,341 saved. JSON parsed 100%, every finish reason `stop`, every answer covered.
