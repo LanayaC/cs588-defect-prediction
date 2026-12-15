@@ -1,0 +1,4 @@
+manifoldcf: median lines buggy 766, clean 45; share of all lines in buggy files 9.0%
+   recall at 20% of lines, final test: {'score alone': np.float64(0.263), 'Equation 1 (team)': np.float64(0.263), 'score per line': np.float64(0.421), 'perfect ranking': np.float64(1.0)}
+cayenne: median lines buggy 101, clean 39; share of all lines in buggy files 13.9%
+   recall at 20% of lines, final test: {'score alone': np.float64(0.197), 'Equation 1 (team)': np.float64(0.206), 'score per line': np.float64(0.235), 'perfect ranking': np.float64(0.879)}

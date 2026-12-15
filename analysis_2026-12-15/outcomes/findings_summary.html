@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why our method does not work yet</title>
+<meta name="claude:search" content="A one-page summary of a defect prediction course project's final test. It states that the full method did not beat simple alternatives, shows recall bars per method for two projects, lists seven weaknesses with one number each, and proposes next steps. Reads like a short findings memo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#14201c,#e8efe9);--muted:light-dark(#4f5d58,#a9b8b1);--hero:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--rule:light-dark(#d9e0dd,#2a3833);--bar:light-dark(#00463c,#7fc4a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header{background:var(--hero);color:#fff;padding:40px 0 34px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header .sub{color:var(--lime);margin:8px 0 22px;font-size:14px}
+header p.lead{max-width:68ch;font-size:17px;margin:0 0 26px}
+.bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.proj h2{font-size:18px;margin-bottom:10px;color:var(--lime)}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.6em;align-items:center;gap:10px;font-size:14px;margin:6px 0}
+.track{background:rgba(255,255,255,.12);height:16px;border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--lime)}
+.row.c .fill{background:var(--coral)}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--lime);margin-top:16px}
+section{padding:30px 0 6px}
+section h2{font-size:26px;margin-bottom:14px}
+ol.weak{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px}
+ol.weak li{border-top:1px solid var(--rule);padding:12px 0 14px}
+ol.weak li strong{display:block;margin-bottom:2px}
+ol.weak li .n{color:var(--coral);font-weight:700;margin-right:6px}
+.solid{display:flex;flex-wrap:wrap;gap:10px 28px;border-top:1px solid var(--rule);padding-top:12px}
+.solid span::before{content:"✓ ";color:var(--bar);font-weight:700}
+ol.next{padding-left:1.3em;margin:0}
+ol.next li{margin:6px 0}
+footer{color:var(--muted);font-size:13px;padding:24px 0 36px;border-top:1px solid var(--rule);margin-top:26px}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <h1>Why our method does not work yet</h1>
+  <div class="sub">CS588 defect prediction · summary of the final test and follow-up checks · 15 December 2026</div>
+  <p class="lead"><strong>Bottom line.</strong> The full method (C) did not beat the simple alternatives on the final test dates, in either project. The problems start <strong>before</strong> the language model: the base model and the ranking formula are weak, the language model has little to read, and the test is too small to show differences.</p>
+  <div class="bars" id="bars"></div>
+  <div class="note">Buggy files found in the first 20% of lines, final test, 3 dates pooled. Win rule (set in the draft): C must beat A and the placebo by at least 2 percentage points, with the 95% confidence interval above 0. Met in neither project.</div>
+ </div>
+</header>
+
+<section>
+ <div class="wrap">
+  <h2>Seven weaknesses</h2>
+  <ol class="weak" id="weak"></ol>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <h2>What is solid</h2>
+  <div class="solid">
+   <span>Labels match the team's on 99.97–99.99% of files; every buggy file traces to a hand-validated fix commit</span>
+   <span>Everything reruns byte for byte</span>
+   <span>No paper uses our exact setup, so the question is still open</span>
+  </div>
+ </div>
+</section>
+
+<section>
+ <div class="wrap">
+  <h2>Proposed next steps (for the group to decide)</h2>
+  <ol class="next" id="next"></ol>
+ </div>
+</section>
+
+<footer>
+ <div class="wrap">Development dates = the middle group of snapshot dates, used to build and tune the method. Final test dates = the newest 3 dates, opened once at the end. Details: PROGRESS.md and the final_dates_test branch.</div>
+</footer>
+
+<script>
+{
+const data = [
+ ["manifoldcf", [["No re-scoring", 26.3], ["A: riskiest files", 15.8], ["C: full method", 23.7, "c"], ["Placebo", 28.8]]],
+ ["cayenne", [["No re-scoring", 20.6], ["A: riskiest files", 20.4], ["C: full method", 20.1, "c"], ["Placebo", 19.6]]]
+];
+document.getElementById("bars").innerHTML = data.map(([p, rows]) =>
+ `<div class="proj"><h2>${p}</h2>${rows.map(([m, v, c]) =>
+  `<div class="row ${c || ""}"><span>${m}</span><div class="track"><div class="fill" style="width:${v / 30 * 100}%"></div></div><b>${v.toFixed(1)}%</b></div>`).join("")}</div>`).join("");
+
+const weak = [
+ ["The base model overfits.", "Smaller trees or a plain logistic regression rank files much better (manifoldcf 0.74 → 0.90, cayenne 0.67 → 0.79; 0.5 = chance). In cayenne, ranking by changes in the last 12 months alone finds 50% of buggy files; the model finds 21%."],
+ ["The ranking formula loses buggy files.", "Buggy files are big (manifoldcf: 766 lines in the middle case, against 45 for clean files). Ranking by score per line finds 38% instead of 29% (manifoldcf development dates). Published work sees the same effect."],
+ ["The language model has little to read.", "Commit messages are about one line (12–22 tokens). It says “workaround” for only 1–2% of them. The plain count of history items beats every language-model fact in 9 of 12 cases."],
+ ["The gain does not carry over.", "With the language-model facts, the re-scoring model beat its control on every development-date check. On the final test it lost: manifoldcf bug-fix history −0.088, cayenne commit history −0.035."],
+ ["The two scores are on different scales.", "The re-score is lower than the base score for 60–87% of the same files, so a re-scored file drops for no real reason. Our current fix keeps the scale but still applies the re-score's (worse) order."],
+ ["The selector has nothing to learn.", "On the development dates, only 0–9 files per project and history type show a helpful swap (manifoldcf bug fixes: zero). Its 11 inputs overlap so much that they carry about 5 independent pieces of information."],
+ ["The test is too small and noisy.", "manifoldcf finds 2–4 buggy files per date, so every gap between methods is 1–4 files. In cayenne, 350 of the 422 test buggy files sit on one date (2017-01-01), almost all from 3 large commits."]
+];
+document.getElementById("weak").innerHTML = weak.map(([t, d], i) =>
+ `<li><strong><span class="n">${i + 1}</span>${t}</strong>${d}</li>`).join("");
+
+const next = [
+ "<strong>Fix the base first:</strong> a simpler model and the ranking formula, chosen on the development dates only. Add recent changes and smallest first as required baselines.",
+ "<strong>Hand-check the language-model answers now.</strong> Drop commit history, or give the model the code change as well as the message.",
+ "<strong>Train re-scoring on all files</strong> (with a “has history” flag): one training set and one scale.",
+ "<strong>Pause the selector</strong> until re-scoring shows a gain; use “files nearest the 20% line” meanwhile.",
+ "<strong>Add projects</strong> (tika, nutch): more buggy files and a fresh, untouched test, since the newest dates are already opened."
+];
+document.getElementById("next").innerHTML = next.map(x => `<li>${x}</li>`).join("");
+}
+</script>
+</body>
+</html>

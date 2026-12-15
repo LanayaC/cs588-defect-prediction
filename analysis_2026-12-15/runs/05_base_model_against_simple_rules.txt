@@ -1,0 +1,6 @@
+manifoldcf training dates: files 4776 positives 242 rate 0.051
+  development dates (trained on oldest): dates 4 files 4037 positives 55 | base recall@20% lines 0.291  smallest-first 0.182 | base ranking score (mean per date) 0.736
+  final test dates (trained on oldest+middle): dates 3 files 3146 positives 38 | base recall@20% lines 0.263  smallest-first 0.079 | base ranking score (mean per date) 0.907
+cayenne training dates: files 12353 positives 275 rate 0.022
+  development dates (trained on oldest): dates 6 files 10063 positives 90 | base recall@20% lines 0.211  smallest-first 0.300 | base ranking score (mean per date) 0.669
+  final test dates (trained on oldest+middle): dates 3 files 5738 positives 422 | base recall@20% lines 0.206  smallest-first 0.306 | base ranking score (mean per date) 0.746
