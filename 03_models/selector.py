@@ -24,12 +24,14 @@ other middle dates). Budget per date: 10% of the date's files (capped at the eli
 Output (git-ignored):
   outputs/03_models/selector_targets_<rule>_<project>.parquet   per middle-date file
   outputs/04_eval/selector_middle_per_date.csv, selector_middle_summary.csv
-  saved_models/selector_<rule>_<kind>_<project>.pkl              fit on all middle dates
+  saved_models/selector_<rule>_<kind>_<project>.json             fit on all middle dates: inputs,
+      scaler mean/scale, ridge coefficients and intercept (JSON, not pickle: safe to share);
+      prediction = intercept + sum(coef * (x - mean) / scale), see to_json()
 Re-scoring rules compared (draft Step 7: chosen on the middle dates, frozen before the test):
 raw, quantile, ratio (see new_scores).
 Usage: .venv/bin/python 03_models/selector.py
 """
-import pickle
+import json
 import sys
 from pathlib import Path
 
@@ -141,6 +143,19 @@ def fit(train: pd.DataFrame, kind: str):
     return make_pipeline(StandardScaler(), Ridge(alpha=ALPHA)).fit(t[INPUTS], t[f"target_{kind}"])
 
 
+def to_json(sel, rule: str, kind: str, project: str) -> str:
+    scaler, ridge = sel[0], sel[-1]
+    return json.dumps({
+        "project": project, "kind": kind, "rule": rule, "alpha": ALPHA,
+        "target": "change in recall@20% LOC (Eq. 1) when only this file is re-scored",
+        "inputs": INPUTS,
+        "mean": [round(float(v), 12) for v in scaler.mean_],
+        "scale": [round(float(v), 12) for v in scaler.scale_],
+        "coef": [round(float(v), 12) for v in ridge.coef_],
+        "intercept": round(float(ridge.intercept_), 12),
+    }, indent=1) + "\n"
+
+
 def evaluate(df: pd.DataFrame, project: str, rule: str) -> list[dict]:
     rng = np.random.default_rng(seeds.LIGHTGBM)
     rows = []
@@ -195,8 +210,7 @@ def main():
                 print(f"  target_{kind}: {len(t):,} eligible files, non-zero {(t != 0).sum()} "
                       f"(+ {(t > 0).sum()}, - {(t < 0).sum()}), sum {t.sum():+.3f}")
                 sel = fit(df, kind)
-                with open(MODELS / f"selector_{rule}_{kind}_{p}.pkl", "wb") as f:
-                    pickle.dump(sel, f)
+                (MODELS / f"selector_{rule}_{kind}_{p}.json").write_text(to_json(sel, rule, kind, p))
                 coef = pd.Series(sel[-1].coef_, index=INPUTS).round(4)
                 print(f"  selector_{kind} top coefficients (standardized):",
                       coef.reindex(coef.abs().sort_values(ascending=False).index).head(5).to_dict())
