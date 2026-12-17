@@ -19,6 +19,9 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
 - Files on date d = production Java files in the tree of the newest MAINLINE commit
   (first-parent history of the main branch) at or before d 00:00 UTC (RULE 1, see
   mainline()). Size and complexity come from lizard on that blob.
+- Production Java = the path rules in eda/common.py EXCLUDE_RULES (RULE 3 added sandbox,
+  experimental, proposal, user-guide, template, test-data, generated and vendor/stub folders)
+  plus the generated-code signature check on the file content (RULE 3, is_generated_code).
 
 - label_clean (added on branch hand-labelled-data; `label` is unchanged): same rule as
   `label`, but a fix only counts if the file's change in that fix commit has at least one
@@ -48,7 +51,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent / "eda"))
 from common import (EXCLUDE_RULES, PROJECTS, REPO, db, exclusion_reason,  # noqa: E402
-                    prediction_dates, production_java, split_dates)
+                    is_generated_code, prediction_dates, production_java, split_dates)
 
 MAIN_BRANCH = {"manifoldcf": "trunk", "cayenne": "master",
                "tika": "master", "nutch": "master"}   # nutch not yet checked
@@ -72,6 +75,20 @@ def git(repo, *args, input_=None):
 
 def repo_path(project):
     return REPO / "data" / "repos" / project / project
+
+
+def read_blobs(repo, shas):
+    """{sha: text} for git blobs, read in one `git cat-file --batch` call."""
+    if not shas:
+        return {}
+    out = git(repo, "cat-file", "--batch", input_=("\n".join(shas) + "\n").encode())
+    texts, pos = {}, 0
+    for sha in shas:
+        header_end = out.index(b"\n", pos)
+        size = int(out[pos:header_end].split()[2])
+        texts[sha] = out[header_end + 1: header_end + 1 + size].decode("utf-8", errors="replace")
+        pos = header_end + 1 + size + 1
+    return texts
 
 
 # ---- RULE 1: the snapshot on each date comes from the mainline ---------------------------
@@ -325,8 +342,9 @@ def blob_metrics(repo, blobs: dict, cache: dict):
 
 
 # ---- per-date snapshot --------------------------------------------------------------
-def snapshot(project, d, fa_join, path_to_file, edges, cache, chain, with_label):
-    """chain: the project's mainline (RULE 1)."""
+def snapshot(project, d, fa_join, path_to_file, edges, cache, generated, chain, with_label):
+    """generated: {blob sha: is generated code} cache (RULE 3, content part);
+    chain: the project's mainline (RULE 1)."""
     repo = repo_path(project)
     head = mainline_commit(chain, d)                                         # RULE 1
     tree = git(repo, "ls-tree", "-r", head).decode().splitlines()
@@ -342,11 +360,17 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, chain, with_label)
                 excluded[reason] += 1
         if kind == "blob" and production_java(path):
             rows.append((path, sha))
+    # RULE 3, content part: drop files that carry a code-generator signature
+    todo = sorted({sha for _, sha in rows} - set(generated))
+    generated.update({sha: is_generated_code(text) for sha, text in read_blobs(repo, todo).items()})
+    n_generated = sum(1 for _, sha in rows if generated[sha])
+    rows = [(path, sha) for path, sha in rows if not generated[sha]]
     snap = pd.DataFrame(rows, columns=["path", "blob"])
     snap["file_id"] = snap.path.map(path_to_file)
     snap["unmapped"] = snap.file_id.isna()
     stats = {"java_files_in_tree": n_java,
              **{f"dropped_filter_{k}": excluded.get(k, 0) for k in EXCLUDE_RULES},
+             "dropped_filter_generated_code_marker": n_generated,
              "production_java_files": len(snap), "dropped_unmapped_path": int(snap.unmapped.sum())}
     snap = snap[~snap.unmapped].reset_index(drop=True)
 
@@ -461,10 +485,10 @@ def build(project):
                                                 "b": {"$max": "$committer_date"}}}]))[0]
     groups = split_dates(prediction_dates(span["a"], span["b"]))
 
-    cache, parts, per_date = {}, [], []
+    cache, generated, parts, per_date = {}, {}, [], []
     for grp in ("oldest", "middle", "newest"):
         for d in groups[grp]:
-            s = snapshot(project, d, fa_join, path_to_file, edges, cache, chain,
+            s = snapshot(project, d, fa_join, path_to_file, edges, cache, generated, chain,
                          with_label=(grp != "newest"))
             per_date.append({"date": str(pd.Timestamp(d).date()), "group_name": grp, **s.attrs["stats"]})
             s.insert(0, "group_name", grp)
