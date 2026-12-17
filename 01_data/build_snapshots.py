@@ -16,8 +16,9 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
 - Authors = distinct SmartSHARK author_id (the small release has no
   people/identity collections, so identities cannot be merged further).
 - Time = committer date. Windows are [d - 12 months, d) and [d, d + 6 months).
-- Files on date d = production Java files in the tree of the last main-branch
-  commit before d. Size and complexity come from lizard on that blob.
+- Files on date d = production Java files in the tree of the newest MAINLINE commit
+  (first-parent history of the main branch) at or before d 00:00 UTC (RULE 1, see
+  mainline()). Size and complexity come from lizard on that blob.
 
 - label_clean (added on branch hand-labelled-data; `label` is unchanged): same rule as
   `label`, but a fix only counts if the file's change in that fix commit has at least one
@@ -38,6 +39,7 @@ import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 
 import lizard
@@ -70,6 +72,59 @@ def git(repo, *args, input_=None):
 
 def repo_path(project):
     return REPO / "data" / "repos" / project / project
+
+
+# ---- RULE 1: the snapshot on each date comes from the mainline ---------------------------
+# What: the files on date d are the production .java files of the newest MAINLINE commit with
+#   committer date <= d 00:00 UTC. The mainline is the first-parent history of the main branch.
+# Why: `git rev-list -1 --before=d <branch>` (the old rule) searches every commit reachable from
+#   the branch, including side-branch commits merged later, so a date could show a side branch.
+#   e.g. cayenne 2015-01-01 came from a dbimport feature branch not yet merged (37 files not on
+#   master, 16 of them labelled buggy); commons-net 2007-2010 came from the 2.x branch instead of
+#   the 1.x trunk. The cut-off is midnight UTC, the same clock as the label window (the old
+#   `--before=2009-07-01T00:00:00` meant midnight in the build machine's time zone).
+# Fallback (general, used once in 21 projects): at a merge whose first parent has no production
+#   .java file and whose second parent has some, follow the second parent, because the code came
+#   in through that merge. e.g. santuario-java f3195771 "Adding java trunk" (Dec 2010) merges the
+#   old svn trunk into a new, empty skeleton; without it the 14 dates before 2011 have no files.
+def count_production_java(repo, sha, cache):
+    if sha not in cache:
+        names = git(repo, "ls-tree", "-r", "--name-only", sha).decode(errors="replace").splitlines()
+        cache[sha] = sum(1 for p in names if production_java(p))
+    return cache[sha]
+
+
+def mainline(project):
+    """Mainline commits, newest first, as [(sha, committer unix time)], and the merges where the
+    fallback followed the second parent."""
+    repo, branch = repo_path(project), MAIN_BRANCH[project]
+    info = {}
+    for line in git(repo, "log", "--format=%H %ct %P", branch).decode().splitlines():
+        sha, ct, *parents = line.split()
+        info[sha] = (int(ct), parents)
+    sha = git(repo, "rev-parse", branch).decode().strip()
+    chain, fallbacks, n_prod = [], [], {}
+    while sha:
+        ct, parents = info[sha]
+        chain.append((sha, ct))
+        if not parents:
+            break
+        nxt = parents[0]
+        if (len(parents) > 1 and count_production_java(repo, parents[0], n_prod) == 0
+                and count_production_java(repo, parents[1], n_prod) > 0):
+            nxt = parents[1]
+            fallbacks.append(sha)
+        sha = nxt
+    return chain, fallbacks
+
+
+def mainline_commit(chain, d):
+    """Newest mainline commit with committer date <= d 00:00:00 UTC."""
+    cutoff = datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp()
+    sha = next((s for s, ct in chain if ct <= cutoff), None)
+    if sha is None:
+        raise ValueError(f"no mainline commit before {d:%Y-%m-%d}")
+    return sha
 
 
 # ---- RULE 2: package and import lines are not bug-fix lines -----------------------------
@@ -270,9 +325,10 @@ def blob_metrics(repo, blobs: dict, cache: dict):
 
 
 # ---- per-date snapshot --------------------------------------------------------------
-def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
+def snapshot(project, d, fa_join, path_to_file, edges, cache, chain, with_label):
+    """chain: the project's mainline (RULE 1)."""
     repo = repo_path(project)
-    head = git(repo, "rev-list", "-1", f"--before={d.isoformat()}", MAIN_BRANCH[project]).decode().strip()
+    head = mainline_commit(chain, d)                                         # RULE 1
     tree = git(repo, "ls-tree", "-r", head).decode().splitlines()
     rows = []
     n_java, excluded = 0, Counter()
@@ -392,6 +448,8 @@ def build(project):
     fa["line_label"] = fa["_id"].map(line_labels)
     log.update({f"fix_file_actions_{k}": int(v) for k, v in fa.line_label.value_counts().items()})
     log.update(line_labels.attrs)                                            # RULE 2 count
+    chain, fallbacks = mainline(project)                                     # RULE 1
+    log.update(mainline_commits=len(chain), mainline_second_parent_fallbacks=fallbacks)
     fa_join = fa.merge(commits[["commit_id", "date", "author_id", "is_fix"]], on="commit_id")
 
     # dates come from ALL commits (as in Table 2), not only main-branch ones
@@ -406,7 +464,7 @@ def build(project):
     cache, parts, per_date = {}, [], []
     for grp in ("oldest", "middle", "newest"):
         for d in groups[grp]:
-            s = snapshot(project, d, fa_join, path_to_file, edges, cache,
+            s = snapshot(project, d, fa_join, path_to_file, edges, cache, chain,
                          with_label=(grp != "newest"))
             per_date.append({"date": str(pd.Timestamp(d).date()), "group_name": grp, **s.attrs["stats"]})
             s.insert(0, "group_name", grp)
