@@ -19,6 +19,13 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
 - Files on date d = production Java files in the tree of the last main-branch
   commit before d. Size and complexity come from lizard on that blob.
 
+- label_clean (added on branch hand-labelled-data; `label` is unchanged): same rule as
+  `label`, but a fix only counts if the file's change in that fix commit has at least one
+  hand-validated bug-fixing line (hunk.lines_verified["bugfix"], >= 3 of 4 raters agree)
+  that is not a package or import statement (RULE 2, has_real_bugfix_line).
+  label_clean_checked = False when label = 1, label_clean = 0 and at least one of those fixes
+  has no hand-validated line labels for that file (so the 0 is unchecked); True otherwise.
+
 Usage: .venv/Scripts/python.exe 01_data/build_snapshots.py [project ...]
        (set SMARTSHARK_MONGO_PORT=27018 to read the 4.4 restore; default 27017)
 Output: data/processed/snapshots_<project>.parquet (git-ignored)
@@ -26,6 +33,7 @@ Output: data/processed/snapshots_<project>.parquet (git-ignored)
         the build makes (commits/files/renames dropped, duplicate paths, shared ancestors, ...)
 """
 import json
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -64,6 +72,31 @@ def repo_path(project):
     return REPO / "data" / "repos" / project / project
 
 
+# ---- RULE 2: package and import lines are not bug-fix lines -----------------------------
+# What: a hunk counts for label_clean only if at least one of its hand-labelled bug-fix lines
+#   (lines_verified["bugfix"]) is not a `package` or `import` statement.
+# Why: when a fix commit also moves or renames a package, the raters marked the changed package
+#   and import lines as bug-fixing, so every moved file looked fixed. e.g. santuario-java
+#   1a1ff9e0 "[SANTUARIO-187] - Rename org.jcp package" (linked to an unrelated issue): in 44 of
+#   its 45 production files the only bug-fix lines are `package org.jcp...` -> `package
+#   org.apache.jcp...`; 42 of the 50 clean-buggy files on 2011-07-01 had no other fix.
+#   The file change still counts as hand-checked (label_clean_checked is not affected).
+PACKAGE_OR_IMPORT = re.compile(r"(package|import)\b")
+
+
+def is_package_or_import(diff_line):
+    """True for a diff line (with its leading '+', '-' or ' ') that is a package/import statement."""
+    code = diff_line[1:].strip() if diff_line[:1] in "+- " else diff_line.strip()
+    return bool(PACKAGE_OR_IMPORT.match(code))
+
+
+def has_real_bugfix_line(hunk):
+    """True if a hand-labelled bug-fix line of the hunk is not a package/import statement."""
+    lines = (hunk.get("content") or "").split("\n")
+    marked = [lines[i] for i in hunk["lines_verified"]["bugfix"] if i < len(lines)]
+    return any(not is_package_or_import(x) for x in marked)
+
+
 # ---- loading ---------------------------------------------------------------------
 def load(project):
     D = db()
@@ -95,6 +128,39 @@ def load(project):
     files = files.rename(columns={"_id": "file_id"})
     stats.update(file_actions=len(fa), file_rows=len(files))
     return commits, fa, files, stats
+
+
+# ---- hand-validated line labels (clean label) ------------------------------------------
+def fix_line_labels(fa, commits):
+    """State of every file_action of a validated fix commit, from hunk.lines_verified
+    (consensus of >= 3 of 4 raters, Herbold et al. 2022):
+      'bugfix'     - at least one hunk has a hand-validated bug-fixing line that is not a
+                     package/import statement (RULE 2)
+      'unlabelled' - otherwise, if the file_action has no hunks or a hunk without line labels
+      'no_bugfix'  - otherwise (all hunks labelled, none with a real bug-fixing line)"""
+    fix_fa = fa.loc[fa.commit_id.isin(commits.loc[commits.is_fix, "commit_id"]), "_id"].tolist()
+    D, seen, n_only_pkg = db(), {}, 0
+    for i in range(0, len(fix_fa), 20000):
+        for h in D.hunk.find({"file_action_id": {"$in": fix_fa[i:i + 20000]}},
+                             {"file_action_id": 1, "lines_verified": 1, "content": 1}):
+            lv = h.get("lines_verified") or {}
+            s = seen.setdefault(h["file_action_id"], set())
+            if lv.get("bugfix") and has_real_bugfix_line(h):
+                s.add("bugfix")
+            elif lv.get("bugfix"):              # labelled, but only package/import lines
+                s.add("no_bugfix")
+                n_only_pkg += 1
+            elif any(v for v in lv.values()):
+                s.add("no_bugfix")
+            else:
+                s.add("unlabelled")
+
+    def state(i):
+        s = seen.get(i, {"unlabelled"})
+        return "bugfix" if "bugfix" in s else ("unlabelled" if "unlabelled" in s else "no_bugfix")
+    out = pd.Series({i: state(i) for i in fix_fa}, dtype=object)
+    out.attrs["hunks_bugfix_lines_only_package_import"] = n_only_pkg
+    return out
 
 
 # ---- file identity across renames (time-aware) --------------------------------------
@@ -288,11 +354,24 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
     if with_label:
         win = fa_join[(fa_join.date >= d) & (fa_join.date < end) & fa_join.is_fix]
         fixed_ids = set(win.file_id)
-        lab = [bool(walk(f, fwd, lambda t: d <= t < end, present - {f}) & fixed_ids) for f in snap.file_id]
+        clean_ids = set(win.loc[win.line_label == "bugfix", "file_id"])
+        unlabelled_ids = set(win.loc[win.line_label == "unlabelled", "file_id"])
+        chains = [walk(f, fwd, lambda t: d <= t < end, present - {f}) for f in snap.file_id]
+        lab = [bool(c & fixed_ids) for c in chains]
+        cln = [bool(c & clean_ids) for c in chains]
+        # False = buggy under the current rule, not clean-buggy, and at least one of the fixes
+        # that made it buggy has no hand-validated line labels (so label_clean = 0 is unchecked)
+        chk = [not (lb and not cl and bool(c & unlabelled_ids)) for c, lb, cl in zip(chains, lab, cln)]
+        assert not any(cl and not lb for lb, cl in zip(lab, cln)), "clean label must imply label"
         snap["label"] = pd.array([int(x) for x in lab], dtype="Int8")
-        stats.update(label_positives=sum(lab))
+        snap["label_clean"] = pd.array([int(x) for x in cln], dtype="Int8")
+        snap["label_clean_checked"] = pd.array(chk, dtype="boolean")
+        stats.update(label_positives=sum(lab), label_clean_positives=sum(cln),
+                     label_clean_unchecked=sum(not x for x in chk))
     else:
         snap["label"] = pd.array([pd.NA] * len(snap), dtype="Int8")   # final test: closed
+        snap["label_clean"] = pd.array([pd.NA] * len(snap), dtype="Int8")
+        snap["label_clean_checked"] = pd.array([pd.NA] * len(snap), dtype="boolean")
     snap["snapshot_commit"] = head
     stats.update(files_kept=len(snap), lizard_failed=int(snap.lizard_failed.sum()), snapshot_commit=head)
     snap.attrs["stats"] = stats
@@ -309,6 +388,10 @@ def build(project):
     log.update(extra.attrs.get("stats", {}))
     edges, rstats = rename_edges(fa, commits, files, extra)
     log.update(rstats)
+    line_labels = fix_line_labels(fa, commits)
+    fa["line_label"] = fa["_id"].map(line_labels)
+    log.update({f"fix_file_actions_{k}": int(v) for k, v in fa.line_label.value_counts().items()})
+    log.update(line_labels.attrs)                                            # RULE 2 count
     fa_join = fa.merge(commits[["commit_id", "date", "author_id", "is_fix"]], on="commit_id")
 
     # dates come from ALL commits (as in Table 2), not only main-branch ones
@@ -344,7 +427,9 @@ def build(project):
     log.update(project=project, main_branch=MAIN_BRANCH[project], rows=len(out),
                dates={g: [str(pd.Timestamp(x).date()) for x in groups[g]] for g in groups},
                totals={k: int(sum(r.get(k, 0) for r in per_date)) for k in per_date[0]
-                       if k not in ("date", "group_name", "snapshot_commit")} if per_date else {})
+                       if k not in ("date", "group_name", "snapshot_commit")} if per_date else {},
+               label_clean_positives_total=int(out.label_clean.sum()),
+               label_clean_unchecked_total=int((out.label_clean_checked == False).sum()))  # noqa: E712
     (PROCESSED / f"build_log_{project}.json").write_text(json.dumps(log, indent=1, default=str))
 
 
