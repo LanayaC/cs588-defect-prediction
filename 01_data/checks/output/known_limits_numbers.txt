@@ -1,0 +1,22 @@
+1. Validated fix commits on the main branch with >= 20 production files that have a real bug-fix line
+project                commit     date       issue            files clean rows  message
+ant-ivy                32038d1bde 2008-08-29 IVY-232             25         23  FIX: Incorrect directory path resolve when running from a different di
+wss4j                  454d82a8ff 2013-06-08 WSS-442             40          0  - WSS-442
+opennlp                1703abc2d8 2014-02-04 OPENNLP-600         34         32  OPENNLP-600
+commons-jcs            3842ab2ea5 2014-01-06 JCS-102             34         32  Fix JCS-102: Reworked the interfaces to make the group cache typesafe
+giraph                 d65c1e7d27 2012-11-13 GIRAPH-386          20          0  GIRAPH-386: ClassCastException when giraph.SplitMasterWorker=false
+giraph                 4309753f2e 2012-08-09 GIRAPH-259          39          0  GIRAPH-259: TestBspBasic.testBspPageRank is broken (majakabiljo via ap
+parquet-mr             e3b95020f7 2015-07-01 PARQUET-251         27         24  PARQUET-251: Binary column statistics error when reuse byte[] among ro
+commons-bcel           763333c257 2015-07-19 BCEL-209            28         28  BCEL-209
+   (clean rows = clean-buggy rows on the one labelled date whose window holds the commit, for files the commit changed under the same id; renamed files are not followed here)
+
+2. Non-product code that no general rule removes (final data)
+commons-math   src/mantissa/      rows   558 on  7 dates; buggy label 0, label_clean 0
+wss4j          interop/           rows   123 on  9 dates; buggy label 0, label_clean 0
+commons-jcs    auxiliary-builds/  rows   573 on 28 dates; buggy label 0, label_clean 0
+giraph         FakeTime           rows    11 on 11 dates; buggy label 0, label_clean 0
+
+3. santuario-java XMLDSigRI.java on 2011-07-01
+      date                                                       path  label  label_clean
+2011-07-01 src/main/java/org/jcp/xml/dsig/internal/dom/XMLDSigRI.java      1            1
+2011-07-01 totals: rows 258, label 51, label_clean 8
