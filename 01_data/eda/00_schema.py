@@ -4,11 +4,13 @@ Prints every collection with its document count, and, for the collections the
 paper relies on, the field names (with types and fill rate) seen in a sample.
 Read-only. Usage: .venv/Scripts/python.exe 01_data/eda/00_schema.py
 """
+import os
 from collections import Counter, defaultdict
 
 from pymongo import MongoClient
 
-DB = MongoClient("mongodb://127.0.0.1:27017")["smartshark_2_2"]
+PORT = os.environ.get("SMARTSHARK_MONGO_PORT", "27017")   # e.g. 27018 for the 4.4 restore
+DB = MongoClient(f"mongodb://127.0.0.1:{PORT}")["smartshark_2_2"]
 KEY_COLLECTIONS = [
     "project", "vcs_system", "issue_system", "commit", "file_action", "file",
     "issue", "issue_comment", "event", "people", "identity",

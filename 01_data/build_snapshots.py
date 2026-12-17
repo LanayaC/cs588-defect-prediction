@@ -20,10 +20,15 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
   commit before d. Size and complexity come from lizard on that blob.
 
 Usage: .venv/Scripts/python.exe 01_data/build_snapshots.py [project ...]
+       (set SMARTSHARK_MONGO_PORT=27018 to read the 4.4 restore; default 27017)
 Output: data/processed/snapshots_<project>.parquet (git-ignored)
+        data/processed/build_log_<project>.json and build_log_<project>_dates.csv: every count
+        the build makes (commits/files/renames dropped, duplicate paths, shared ancestors, ...)
 """
+import json
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -32,10 +37,20 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent / "eda"))
-from common import PROJECTS, REPO, db, prediction_dates, production_java, split_dates  # noqa: E402
+from common import (EXCLUDE_RULES, PROJECTS, REPO, db, exclusion_reason,  # noqa: E402
+                    prediction_dates, production_java, split_dates)
 
 MAIN_BRANCH = {"manifoldcf": "trunk", "cayenne": "master",
                "tika": "master", "nutch": "master"}   # nutch not yet checked
+# 19 projects with hand-validated line labels (hand-labelled-data branch): the branch the
+# repo's origin/HEAD points to (checked 2026-12-17). Where a repo also has the other name
+# (commons-vfs, -configuration, -net, -bcel, -digester, -jcs, -validator) the two differ only
+# in their last 0-43 commits (2018-2019, after every label window).
+MAIN_BRANCH.update({p: "master" for p in [
+    "ant-ivy", "commons-math", "commons-vfs", "commons-configuration", "opennlp",
+    "commons-compress", "commons-net", "commons-jcs", "parquet-mr", "commons-collections",
+    "commons-bcel", "commons-io", "gora", "commons-scxml", "commons-validator", "commons-digester"]})
+MAIN_BRANCH.update({p: "trunk" for p in ["wss4j", "santuario-java", "giraph"]})
 PROCESSED = REPO / "data" / "processed"
 PROCESSED.mkdir(parents=True, exist_ok=True)
 
@@ -65,14 +80,21 @@ def load(project):
                              {"revision_hash": 1, "committer_date": 1, "author_id": 1,
                               "parents": 1, "labels.validated_bugfix": 1})])
     commits["on_main"] = commits.hash.isin(main)
+    stats = {"commits_total": len(commits),
+             "commits_dropped_off_main": int((~commits.on_main).sum()),
+             "commits_dropped_merge_on_main": int((commits.on_main & commits.is_merge).sum()),
+             "fix_commits_total": int(commits.is_fix.sum()),
+             "fix_commits_dropped_off_main": int((commits.is_fix & ~commits.on_main).sum())}
     commits = commits[commits.on_main & ~commits.is_merge]
+    stats.update(commits_kept=len(commits), fix_commits_kept=int(commits.is_fix.sum()))
 
     fa = pd.DataFrame(list(D.file_action.find(
         {"commit_id": {"$in": commits.commit_id.tolist()}},
         {"commit_id": 1, "file_id": 1, "old_file_id": 1, "mode": 1})))
     files = pd.DataFrame(list(D.file.find({"vcs_system_id": {"$in": vcs}}, {"path": 1})))
     files = files.rename(columns={"_id": "file_id"})
-    return commits, fa, files
+    stats.update(file_actions=len(fa), file_rows=len(files))
+    return commits, fa, files, stats
 
 
 # ---- file identity across renames (time-aware) --------------------------------------
@@ -91,15 +113,25 @@ def git_renames(project, commits, path_to_file):
               "--", "*.java").decode(errors="replace").splitlines()
     by_hash = commits.set_index("hash")
     rows, h = [], None
+    n_r, n_not_kept, n_unmapped = 0, 0, 0
     for ln in out:
         if ln.startswith("@"):
             h = ln[1:]
-        elif ln.startswith("R") and h in by_hash.index:
+        elif ln.startswith("R"):
+            n_r += 1
+            if h not in by_hash.index:
+                n_not_kept += 1
+                continue
             _, old, new = ln.split("\t")
             o, n = path_to_file.get(old), path_to_file.get(new)
             if o is not None and n is not None:
                 rows.append((by_hash.at[h, "commit_id"], o, n))
-    return pd.DataFrame(rows, columns=["commit_id", "old_file_id", "file_id"])
+            else:
+                n_unmapped += 1
+    df = pd.DataFrame(rows, columns=["commit_id", "old_file_id", "file_id"])
+    df.attrs["stats"] = {"git_renames_found": n_r, "git_renames_dropped_commit_not_kept": n_not_kept,
+                         "git_renames_dropped_path_unmapped": n_unmapped, "git_renames_used": len(df)}
+    return df
 
 
 def rename_edges(fa, commits, files, extra):
@@ -109,6 +141,7 @@ def rename_edges(fa, commits, files, extra):
     r = fa[(fa["mode"] == "R") & fa["old_file_id"].notna()][["commit_id", "old_file_id", "file_id"]]
     n_ss = len(r)
     r = pd.concat([r, extra]).drop_duplicates(["old_file_id", "file_id"])
+    n_union = len(r)
     print(f"  renames: SmartSHARK {n_ss}, git {len(extra)}, union {len(r)}")
     r = r.merge(commits[["commit_id", "date"]], on="commit_id")
     r = r[r.old_file_id != r.file_id]
@@ -117,13 +150,16 @@ def rename_edges(fa, commits, files, extra):
     same_name = r.old_file_id.map(name).to_numpy() == r.file_id.map(name).to_numpy()
     keep = (outdeg == 1) | same_name
     print(f"  renames: {len(r)} edges, kept {int(keep.sum())}, dropped as ambiguous {int((~keep).sum())}")
+    stats = {"renames_smartshark": n_ss, "renames_git": len(extra), "renames_union": n_union,
+             "rename_edges": len(keep), "rename_edges_kept": int(keep.sum()),
+             "rename_edges_dropped_ambiguous": int((~keep).sum())}
     r = r[keep]
     back, fwd = {}, {}
     for old, new, t in zip(r.old_file_id, r.file_id, r.date):
         if old != new:
             back.setdefault(new, []).append((old, t))
             fwd.setdefault(old, []).append((new, t))
-    return back, fwd
+    return (back, fwd), stats
 
 
 def walk(start, edges, ok_time, present):
@@ -173,14 +209,23 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
     head = git(repo, "rev-list", "-1", f"--before={d.isoformat()}", MAIN_BRANCH[project]).decode().strip()
     tree = git(repo, "ls-tree", "-r", head).decode().splitlines()
     rows = []
+    n_java, excluded = 0, Counter()
     for line in tree:
         meta, path = line.split("\t", 1)
         _, kind, sha = meta.split()
+        if kind == "blob" and path.endswith(".java"):
+            n_java += 1
+            reason = exclusion_reason(path)
+            if reason:
+                excluded[reason] += 1
         if kind == "blob" and production_java(path):
             rows.append((path, sha))
     snap = pd.DataFrame(rows, columns=["path", "blob"])
     snap["file_id"] = snap.path.map(path_to_file)
     snap["unmapped"] = snap.file_id.isna()
+    stats = {"java_files_in_tree": n_java,
+             **{f"dropped_filter_{k}": excluded.get(k, 0) for k in EXCLUDE_RULES},
+             "production_java_files": len(snap), "dropped_unmapped_path": int(snap.unmapped.sum())}
     snap = snap[~snap.unmapped].reset_index(drop=True)
 
     blob_metrics(repo, dict(zip(snap.blob, snap.path)), cache)
@@ -199,12 +244,18 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
     claims = hist[hist.owner != hist.file_id].groupby("file_id").owner.transform("size")
     shared = claims.reindex(hist.index).fillna(1) > 1
     snap.attrs["shared_ancestors"] = int(hist[shared].file_id.nunique())
+    stats.update(shared_ancestor_names_dropped=int(hist[shared].file_id.nunique()),
+                 files_losing_a_shared_ancestor=int(hist[shared].owner.nunique()))
     hist = hist[~shared]
     snap["n_ids"] = snap.file_id.map(hist.groupby("owner").size())
     # lineage: a stable id across dates (the oldest ancestor) for persistence checks
     first_seen = fa_join.groupby("file_id").date.min()
     hist["first"] = hist.file_id.map(first_seen)
-    snap["group"] = snap.file_id.map(hist.sort_values("first").groupby("owner").file_id.first()).astype(str)
+    # ties on the first date (two ancestors created in the same commit) -> smallest file id, so the
+    # result no longer depends on set/sort order (hand-labelled-data branch; was sort_values("first"))
+    snap["group"] = snap.file_id.map(hist.assign(_fid=hist.file_id.astype(str))
+                                     .sort_values(["first", "_fid"], kind="stable")
+                                     .groupby("owner").file_id.first()).astype(str)
 
     before = fa_join[fa_join.date < d].merge(hist[["owner", "file_id"]], on="file_id")
     recent = before[before.date >= d - pd.DateOffset(months=12)]
@@ -217,6 +268,12 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
     last = lambda x, n: [str(c) for c in x.sort_values("date").drop_duplicates("commit_id").commit_id.tail(n)]
     llm_fixes = before[before.is_fix].groupby("owner")[["date", "commit_id"]].apply(last, n=5)
     llm_commits = recent.groupby("owner")[["date", "commit_id"]].apply(last, n=10)
+    # on an empty frame (no fix / no commit before d yet) groupby.apply returns an empty DataFrame,
+    # which .map() below cannot use; treat it as "nothing" (hand-labelled-data branch, crash fix only)
+    if not isinstance(llm_fixes, pd.Series):
+        llm_fixes = pd.Series(dtype=object)
+    if not isinstance(llm_commits, pd.Series):
+        llm_commits = pd.Series(dtype=object)
     snap["llm_fix_commits"] = snap.file_id.map(llm_fixes).apply(lambda v: v if isinstance(v, list) else [])
     snap["llm_recent_commits"] = snap.file_id.map(llm_commits).apply(lambda v: v if isinstance(v, list) else [])
 
@@ -231,20 +288,27 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, with_label):
     if with_label:
         win = fa_join[(fa_join.date >= d) & (fa_join.date < end) & fa_join.is_fix]
         fixed_ids = set(win.file_id)
-        snap["label"] = pd.array(
-            [int(bool(walk(f, fwd, lambda t: d <= t < end, present - {f}) & fixed_ids))
-             for f in snap.file_id], dtype="Int8")
+        lab = [bool(walk(f, fwd, lambda t: d <= t < end, present - {f}) & fixed_ids) for f in snap.file_id]
+        snap["label"] = pd.array([int(x) for x in lab], dtype="Int8")
+        stats.update(label_positives=sum(lab))
     else:
         snap["label"] = pd.array([pd.NA] * len(snap), dtype="Int8")   # final test: closed
     snap["snapshot_commit"] = head
+    stats.update(files_kept=len(snap), lizard_failed=int(snap.lizard_failed.sum()), snapshot_commit=head)
+    snap.attrs["stats"] = stats
     return snap
 
 
 def build(project):
-    commits, fa, files = load(project)
+    commits, fa, files, log = load(project)
     dup_paths = files.path.duplicated().sum()
+    log.update(duplicate_paths=int(dup_paths),
+               paths_with_more_than_one_file_id=int(files[files.path.duplicated(keep=False)].path.nunique()))
     path_to_file = files.drop_duplicates("path", keep="last").set_index("path").file_id
-    edges = rename_edges(fa, commits, files, git_renames(project, commits, path_to_file))
+    extra = git_renames(project, commits, path_to_file)
+    log.update(extra.attrs.get("stats", {}))
+    edges, rstats = rename_edges(fa, commits, files, extra)
+    log.update(rstats)
     fa_join = fa.merge(commits[["commit_id", "date", "author_id", "is_fix"]], on="commit_id")
 
     # dates come from ALL commits (as in Table 2), not only main-branch ones
@@ -256,11 +320,12 @@ def build(project):
                                                 "b": {"$max": "$committer_date"}}}]))[0]
     groups = split_dates(prediction_dates(span["a"], span["b"]))
 
-    cache, parts = {}, []
+    cache, parts, per_date = {}, [], []
     for grp in ("oldest", "middle", "newest"):
         for d in groups[grp]:
             s = snapshot(project, d, fa_join, path_to_file, edges, cache,
                          with_label=(grp != "newest"))
+            per_date.append({"date": str(pd.Timestamp(d).date()), "group_name": grp, **s.attrs["stats"]})
             s.insert(0, "group_name", grp)
             s.insert(0, "date", pd.Timestamp(d))
             s.insert(0, "project", project)
@@ -273,6 +338,14 @@ def build(project):
     out["group"] = out.group.astype(str)
     out.to_parquet(PROCESSED / f"snapshots_{project}.parquet", index=False)
     print(f"{project}: {len(out)} rows, duplicate paths in file collection: {dup_paths}")
+
+    # every count the build makes, also the ones it only printed or dropped silently
+    pd.DataFrame(per_date).to_csv(PROCESSED / f"build_log_{project}_dates.csv", index=False)
+    log.update(project=project, main_branch=MAIN_BRANCH[project], rows=len(out),
+               dates={g: [str(pd.Timestamp(x).date()) for x in groups[g]] for g in groups},
+               totals={k: int(sum(r.get(k, 0) for r in per_date)) for k in per_date[0]
+                       if k not in ("date", "group_name", "snapshot_commit")} if per_date else {})
+    (PROCESSED / f"build_log_{project}.json").write_text(json.dumps(log, indent=1, default=str))
 
 
 if __name__ == "__main__":

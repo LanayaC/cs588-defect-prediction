@@ -4,6 +4,7 @@
 - prediction_dates(first_commit, data_end): 1 Jan / 1 Jul dates and the
   oldest / middle / newest split (paper, Sec. 3.1, Table 2)
 """
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -21,8 +22,11 @@ OUT = REPO / "outputs" / "eda"          # git-ignored
 OUT.mkdir(parents=True, exist_ok=True)
 
 
+MONGO_PORT = int(os.environ.get("SMARTSHARK_MONGO_PORT", "27017"))   # e.g. 27018 for the 4.4 restore
+
+
 def db():
-    return MongoClient("mongodb://127.0.0.1:27017")[DB_NAME]
+    return MongoClient(f"mongodb://127.0.0.1:{MONGO_PORT}")[DB_NAME]
 
 
 # ---- production Java filter --------------------------------------------------
