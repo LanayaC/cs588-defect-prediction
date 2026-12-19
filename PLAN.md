@@ -6,6 +6,12 @@ This is the run book for the group and for the coding agents working for them. I
 - Full reasoning and evidence: [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md).
 - Decisions frozen before the test: [PROTOCOL.md](PROTOCOL.md).
 
+**This version (group decision, 2026-12-19):**
+- **One LLM arm, the history arm** (M9–M11): the LLM reads each file's recent commits and past fixes once; the facts are the commit-type shares and the three fix-item answers as "any" and "share".
+- **The open-report arm (M8) is skipped** (Phase 4a), for time. Its code stays; `reproduce.py --with-reports` runs it.
+- **Budget curves replace the selector** (Phase 6, M14): the LLM's answers are used for 5, 10, 20, 50 and 100% of the files, picked by the base score or at random. Nothing learned picks the files.
+- **Primary comparison:** `history:llm` (the 100% budget) against `base`, with the controls.
+
 ## 0. Rules for every person and agent
 
 1. **The test stays closed until PROTOCOL.md is frozen.**
@@ -26,16 +32,17 @@ This is the run book for the group and for the coding agents working for them. I
 |---|---|---|
 | **Mongo machine** (lab server) | re-export tables, rebuild snapshots, line-label coverage, and at Phase 7 the test labels | MongoDB 4.4 with the SmartSHARK 2.2 restore, the git repos (`01_data/extract_repos.py`) |
 | **CPU machine** (any laptop) | all modelling, controls, checks | `data/processed/`, `data/export/`, `data/llm/` from the Drive zips |
-| **GPU machine** (Linux, NVIDIA, 16 GB) | the two LLM runs | `.venv-gpu` from `02_llm/requirements-gpu.txt`; the inputs parquet of each arm |
+| **GPU machine** (Linux, NVIDIA, 16 GB) | the LLM run of the history arm | `.venv-gpu` from `02_llm/requirements-gpu.txt`; `data/llm/inputs.parquet` |
+| **No GPU: hosted backend** (any machine with internet) | the same LLM run through OpenRouter (`02_llm/run_openrouter.py`) | `OPENROUTER_API_KEY` in the environment. **Another model** (Qwen3.5-9B): a deviation, recorded in PROTOCOL.md and `deviations_from_draft.md` |
 
 | File (git-ignored) | Made by | Needed for |
 |---|---|---|
 | `data/processed/snapshots_<project>.parquet`, with `label_fix_commits` and `label_clean_fix_commits` | Phase 1 rebuild (Mongo) | everything; without the two columns, intervals fall back to one group per file (`grouped_by_commits = False`) |
-| `data/export/issues, issue_events, comments, commits, file_actions, files .parquet`; `event_fields.csv` | Phase 1 re-export (Mongo) | the report arm (status, resolution and type events) and the history arm |
+| `data/export/issues, issue_events, comments, commits, file_actions, files .parquet`; `event_fields.csv` | Phase 1 re-export (Mongo) | the history arm (commit messages, bug reports, comments); the status events only for the skipped report arm |
 | `data/tokenizer/` | `reproduce.py --only tokenizer` | `build_inputs.py`, `report_inputs.py`, `run_qwen.py` |
 | `data/llm/inputs.parquet`, `input_map.parquet` → `answers.parquet` | Phase 4b | history arm |
-| `data/llm/open_reports.parquet`, `report_inputs.parquet`, `report_map.parquet`, `report_candidates.parquet` → `report_answers.parquet` | Phase 4a | report arm |
-| `data/llm/responses/`, `data/llm/runs/` | GPU runs | both arms (the cache; zip and share) |
+| `data/llm/open_reports.parquet`, `report_inputs.parquet`, `report_map.parquet`, `report_candidates.parquet` → `report_answers.parquet` | Phase 4a | report arm (not in this version) |
+| `data/llm/responses/`, `data/llm/runs/` | the LLM run (GPU or hosted) | the cache; zip and share |
 | `data/processed/test_labels_<project>.parquet` | Phase 7 only (Mongo, after the freeze) | the test |
 
 The 12 method projects, used in the commands below:
@@ -52,14 +59,14 @@ PILOT="manifoldcf cayenne"
 | 1 | Data: re-export, rebuild, checks | Mongo, then CPU | the rebuild matches the old labels; coverage and project tables exist | Phase 1 rows |
 | 3 | Base model and ranking | CPU | the choice file exists | `base_learner`, `ranking` |
 | 2 | Power, win rule | CPU | the smallest detectable difference is known | `win_rule_recall` |
-| 4a | Report arm: inputs, go/no-go, GPU run, facts | CPU + GPU | coverage ≥ 25% (else drop the arm); candidate recall ≥ 60%; facts exist | M8 rows, `main_arm` |
-| 4b | History arm: inputs, hand check, GPU run, facts | CPU + GPU | facts exist; hand-check kappa recorded | M11 row |
-| 5 | Each arm against its controls | CPU | verdict files exist (PASS or FAIL) | Phase 5 rows |
-| 6 | Selector | – | **not run** (paused, M14) | – |
+| 4a | Report arm | – | **skipped in this version** (M8) | – |
+| 4b | History arm: inputs, hand check, LLM run, facts | CPU + GPU (or hosted) | facts exist; hand-check kappa recorded | M11 row, LLM backend row |
+| 5 | The history arm against its controls | CPU | verdict file exists (PASS or FAIL) | Phase 5 row |
+| 6 | Budget curves: top-scored against random picking | CPU | curve file exists | Phase 6 row |
 | 7 | Freeze, open the test once, evaluate | Mongo + CPU | `outputs/study/test/` exists | `Status: FROZEN` before it starts |
 | 8 | Write-up | – | – | – |
 
-Phase 3 runs before Phase 2 because the power simulation starts from the chosen model's dev recall. 4a and 4b can run in parallel.
+Phase 3 runs before Phase 2 because the power simulation starts from the chosen model's dev recall. Phase 6 needs the Phase 3 choice and the history facts.
 
 ## Phase 0. Set up
 
@@ -72,7 +79,7 @@ py -3.13 -m venv .venv                 # Linux: python3.13 -m venv .venv
 .venv/Scripts/python.exe reproduce.py --only tests
 ```
 - **Done when:** `env` passes and `tests` passes.
-- **Decision 1 (group):** do file paths and stack traces pasted into bug reports count as "no code"? If no, drop the report arm. Then set `main_arm: history` in PROTOCOL.md and skip Phase 4a.
+- **Decision 1 (group):** do file paths and stack traces pasted into bug reports count as "no code"? In this version it concerns the history arm's fix items, which hold the text of the bug report each past fix closed. If no, stack-trace lines must be removed from the fix items before the LLM run. That is not implemented: it needs a change in `02_llm/build_inputs.py` and a new input version.
 
 ## Phase 1. Data
 
@@ -140,7 +147,7 @@ Zip `data/processed/` and `data/export/` with the date and put them on the Drive
 
 ## Phase 4a. Report arm (M8): bug reports open on the date → file paths
 
-Skip if decision 1 was "no".
+**Skipped in this version (2026-12-19).** Kept for reference and for a later version; run it with `reproduce.py --with-reports`.
 
 **Step 1: open reports and the go/no-go (CPU).**
 ```
@@ -203,12 +210,19 @@ Check: no issue key is left in the inputs. `02_llm/test_inputs.py` checks the pa
 
 Store the sample ids and answers in `hand_labels/`.
 
-**Step 3: GPU run.** Copy `data/llm/inputs.parquet` and `data/tokenizer/`, then:
+**Step 3: LLM run.** On the GPU machine (the pinned model), copy `data/llm/inputs.parquet` and `data/tokenizer/`, then:
 ```
 .venv-gpu/bin/python 02_llm/run_qwen.py --limit 20
 .venv-gpu/bin/python 02_llm/run_qwen.py
 ```
-The new prompt versions (`fix_item` v3, `commit_message` v2) change every request key, so every history input is generated again. Zip the responses onto the Drive.
+Without a GPU, the hosted backend sends the same inputs and prompts to OpenRouter (`02_llm/llm_config_openrouter.json`). It costs about $0.25 per 4,000 inputs:
+```
+.venv/Scripts/python.exe 02_llm/run_openrouter.py --dry-run     # requests, saved, missing, token estimate
+.venv/Scripts/python.exe 02_llm/run_openrouter.py --limit 20    # smoke test; read 5 answers by hand
+.venv/Scripts/python.exe 02_llm/run_openrouter.py               # the rest; reruns retry only the missing ones
+```
+It needs `OPENROUTER_API_KEY` set in the shell (never in a file). It uses another model (Qwen3.5-9B), so write "hosted backend" in the PROTOCOL.md LLM backend row and add a dated entry to `deviations_from_draft.md`. Use one backend for the whole run; do not mix answers from the two.
+The new prompt versions (`fix_item` v3, `commit_message` v2) change every request key, so every history input is generated again. Zip `data/llm/responses/` and `data/llm/runs/` onto the Drive.
 
 **Step 4: facts (CPU).**
 ```
@@ -226,10 +240,9 @@ The facts per file and date (`data/llm/history_facts.parquet`):
 ```
 .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history --pilot --shuffles 2 --boot 50   # smoke test
 .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history                                 # 40 shuffles
-.venv/Scripts/python.exe 04_eval/arm_controls.py --arm reports
 .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history --label label                   # sensitivity
-.venv/Scripts/python.exe 04_eval/arm_controls.py --arm reports --label label
 ```
+(The report-arm column below is kept for reference; that arm is skipped in this version.)
 - **The setup:** one model for all files, with the Phase-3 learner and ranking (read from PROTOCOL.md, or from the Phase-3 choice file while PROTOCOL.md says `TBD`). It runs rolling over the middle dates of the 12 projects.
 - **The rows:** each row adds columns to the six facts.
 
@@ -254,11 +267,32 @@ The facts per file and date (`data/llm/history_facts.parquet`):
   - history: `within_count_auc_<label>.csv`, the AUC of each fact among files with the same item count (0.5 = nothing beyond the count);
   - reports: `new_positives_<label>.csv`, recall counting only positives **not** fixed in the previous 12 months.
 - **Output:** `outputs/study/phase5_<arm>/verdict_<label>.json` (PASS/FAIL plus the reasons). A FAIL is reported as a negative result with this table. The arm is still run on the test in Phase 7.
-- **Write in PROTOCOL.md:** both verdicts. If the report arm failed its go/no-go, `main_arm: history`.
+- **Write in PROTOCOL.md:** the history-arm verdict.
 
-## Phase 6. Selector
+## Phase 6. Budget curves (M14): which files should the LLM read?
 
-Not run. It is paused by design (M14, decision 6); no selector or ridge model is trained.
+```
+.venv/Scripts/python.exe 04_eval/budget.py --pilot --draws 3 --boot 50     # smoke test, ~20 s
+.venv/Scripts/python.exe 04_eval/budget.py                                # 12 projects, label_clean, 20 draws
+.venv/Scripts/python.exe 04_eval/budget.py --label label                  # sensitivity
+```
+- **No new LLM run.** The LLM has read every readable file once (Phase 4b). A smaller budget hides the answers of the files that were not picked.
+- **What runs,** on each middle date (rolling, like Phase 5), with the Phase-3 learner and ranking:
+
+  | Budget | Files whose LLM answers are used (K) | top | random |
+  |---|---|---|---|
+  | 5, 10, 20, 50% | budget × the production files on the date, at least 1, at most the readable files | the K readable files with the highest **base-model score** (raw score; ties: smaller file, then path) | K readable files at random, 20 draws, averaged |
+  | 100% | every readable file | = the `llm` row of Phase 5 | same |
+
+  - **Readable:** the file has at least one recent commit or past fix (`n_commit_items` + `n_fix_items` > 0).
+  - **Scores:** picked files, and files with nothing to read, get the `llm` model's score. Readable files that were not picked get the `counts` model's score: the same learner on the same rows, without the LLM facts.
+- **Outputs** (`outputs/study/budget_history/`):
+  - `curve_<label>.csv`: one row per budget, with `top_recall_20`, `random_recall_20` and random's 2.5–97.5% spread over its draws; `top_minus_random` with `ci_low` and `ci_high` (commit-level), `wilcoxon_p` and `cliffs_delta`; `llm_files` (K), `share_readable_read`, and `top_llm_items` / `random_llm_items` (history items read: the calls a team would pay for);
+  - `summary_<label>.csv`: every row (base, counts, llm, top_*, random_*) against base;
+  - `per_date_<label>.csv` and `draws_<label>.csv`.
+- **What it answers (RQ2):** at the same number of files read, does sending the LLM to the riskiest files beat random files, and how much of the 100% result is kept? It is descriptive; there is no win rule.
+- **Compare the costs too:** top-scored files have more history, so at the same K they cost more LLM calls. On the pilot, at 5%: 485 items against 202.
+- **Write in PROTOCOL.md:** the Phase 6 row (the file name and the curve in one line).
 
 ## Phase 7. Freeze and test once
 
@@ -283,10 +317,11 @@ Not run. It is paused by design (M14, decision 6); no selector or ridge model is
 |---|---|---|
 | `draft` | team LightGBM + Equation 1 | the draft as proposed; shows what M6 + M7 alone changed |
 | `base` | Phase-3 learner + ranking | the reference |
-| `<arm>:llm` | base retrained with the arm's LLM facts (both arms) | the study's question |
+| `history:llm` | base retrained with the history arm's LLM facts (the 100% budget) | the study's question (RQ1) |
 | `<arm>:counts`, `:random3`, `:nonllm`, `:rounded` (`:llm_sum`) | base retrained with each control | whether a gain is the LLM's |
 | `<arm>:shuffled` | `test_shuffles` retrained shuffles; the share ≥ llm is reported | whether the answers' content matters |
 | 7 simple rankings | random, smallest first, largest first, changes_12m (per line), past_fixes (per line) | whether any model is needed |
+| budget rows: `top_005` … `top_050`, `random_005` … `random_050` (separate files) | the LLM answers used only for the picked files, as in Phase 6, trained on all dev dates | RQ2 |
 
 **What is compared:**
 
@@ -294,7 +329,8 @@ Not run. It is paused by design (M14, decision 6); no selector or ridge model is
 |---|---|---|
 | `<main_arm>:llm` − `base`: mean recall@20% over the 36 project-dates, commit-level 95% interval | `primary_label_clean.json` (`primary.wins`) | **Primary.** Wins if the difference ≥ `win_rule_recall` and `ci_low` > 0 |
 | `<main_arm>:llm` against its `counts`, `random3`, `nonllm` (and `rounded`), and the shuffle share | `attribution_label_clean_<arm>.csv`, `primary_*.json` (`beats_controls`, `share_of_shuffles_at_least_llm`) | Needed to say the gain is the **LLM's** |
-| Every row − `base` | `summary_label_clean.csv` | secondary: the other arm, draft, simple rankings |
+| Every row − `base` | `summary_label_clean.csv` | secondary: draft, simple rankings |
+| Budget curve: `top` − `random` at 5, 10, 20 and 50%, commit-level 95% interval; the 100% point is `history:llm` | `budget_curve_label_clean_history.csv`, `budget_summary_label_clean_history.csv`; also in `primary_*.json` under `budgets` | secondary, descriptive (RQ2) |
 | Per project | `per_project_label_clean.csv` | secondary |
 | Pooled recall (all positives together) | `summary_*.csv`, column `pooled_recall_20` | secondary |
 | Without dates where one fix commit makes > 50% of positives | `summary_label_clean_no_dominant.csv` | robustness |
@@ -317,19 +353,22 @@ Not run. It is paused by design (M14, decision 6); no selector or ridge model is
 1. **Data:** the 12 projects and the pilot; the Phase 1 tables (dates, files, positives, clumps, identical rows, line-label coverage).
 2. **Base model (dev):** the Phase-3 table: 4 learners × 3 rankings + 7 simple rankings, recall@20% with files read, the choice and the step 4 check. This is the M6 + M7 effect: draft/eq1 against the choice.
 3. **Power:** the power curve and the win rule.
-4. **Report arm:** the go/no-go coverage, candidate recall, LLM against search (hit@1, hit@3), the Phase 5 table, recall on new positives, and the verdict.
-5. **History arm:** the hand-check kappa, the Phase 5 table, the within-count AUC, and the verdict. If it fails, it is reported as a negative result with the reason (files of one commit share their text, D1).
+4. **History arm:** the hand-check kappa, the LLM backend used, the Phase 5 table, the within-count AUC, and the verdict. If it fails, it is reported as a negative result with the reason (files of one commit share their text, D1).
+5. **Budget curves (dev):** the Phase 6 curve (top and random against the budget, with `base`, `counts` and `llm` as horizontal references), top − random with intervals, and the LLM items read at each budget.
 6. **Test:**
    - the primary comparison, with its interval and the win rule;
    - the attribution rows;
+   - the budget curve on the test dates;
    - every row of the test summary;
    - per project, pooled, and without dominant dates;
    - `label`;
    - the pilot, kept separate.
 7. **Threats to validity:**
    - the label means "fixed soon" (B3);
-   - Qwen3 may have seen these public projects, a larger risk for the report arm;
-   - the input caps (6,000 tokens for history, 2,500 for reports);
+   - Qwen3 may have seen these public projects;
+   - the input cap (6,000 tokens per history input);
+   - if the hosted backend was used: another model than the pinned one, served without a seed;
+   - the open-report arm was not run in this version;
    - drift;
    - SmartSHARK link errors;
    - the pilot test was opened early.
@@ -344,7 +383,9 @@ Not run. It is paused by design (M14, decision 6); no selector or ridge model is
 | `manifoldcf has no hand line labels (label_clean is always 0)` | the pilot has no hand labels; use `--pilot` (it switches to `label`) |
 | `... has no LLM values for [...]: run the LLM step of this arm first` | that arm's facts were built without answers; run its GPU step and its facts script |
 | `an input has no answer: run run_qwen.py` | the GPU run is incomplete, or the cache zip was not unpacked |
-| `run_qwen.py` exits with code 2 | responses are missing and there is no vLLM here; run it on the GPU machine |
+| `run_qwen.py` exits with code 2 | responses are missing and there is no vLLM here; run it on the GPU machine, or use `run_openrouter.py` |
+| `run_openrouter.py` exits with code 2 | some API calls failed (printed); rerun it, and only the missing ones are sent again |
+| `OPENROUTER_API_KEY is not set` | set it in the shell for this run; never write it into a file |
 | `grouped_by_commits` False | snapshots built before methodology-v2; rebuild them (Phase 1) |
 | `WARNING: no 'status' events found` | check `data/export/event_fields.csv` for the field names; adjust `EVENT_FIELDS` / `FIELDS` |
 | `env` stage fails on the Python version | use Python 3.13.1 (`.python-version`) |

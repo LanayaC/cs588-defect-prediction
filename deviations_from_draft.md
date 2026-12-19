@@ -186,5 +186,7 @@ The full list, with the old and new method and the reason for each, is in `IMPLE
 | V9 | Answer before evidence; pilot keys masked | Evidence first (`fix_item` v3, `commit_message` v2, `report_files` v1); keys of all 12 projects masked | M11 |
 | V10 | Re-scoring models + swap rules (**O2 withdrawn**) | One model on all files; LLM facts are extra columns | M12 |
 | V11 | Control model; placebo not retrained (D5) | Counts, random columns, non-LLM version, rounded facts, retrained shuffles | M13 |
-| V12 | Ridge selectors A/B/C, 10% of files (**O1 withdrawn**) | Paused; no selector is trained unless an arm passes Phase 5 | M14 |
+| V12 | Ridge selectors A/B/C, 10% of files (**O1 withdrawn**) | 2026-12-18: paused. **2026-12-19:** budget curves at 5, 10, 20, 50 and 100% of files; the files with the highest base score against random files; one LLM run, answers of unpicked files hidden; no learned picking | M14 |
 | V13 | Hand check after the full run (D3) | Back to the draft's order: hand check before the full run, for the new prompt versions | M11 |
+| V14 | (V7) Main arm: open bug reports | **2026-12-19:** the open-report arm is left out of this version for time; the history arm is the only LLM arm (`main_arm: history`). Its code is kept (`reproduce.py --with-reports`) | M8, M9 |
+| V15 | LLM: Qwen3-8B-AWQ on our GPU (D1) | Unchanged as the study's model. **2026-12-19:** a hosted backend (`02_llm/run_openrouter.py`, Qwen3.5-9B on OpenRouter) exists for machines without a GPU. If the final run uses it, that is a deviation and is reported with its run id | – |

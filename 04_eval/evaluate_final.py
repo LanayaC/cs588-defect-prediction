@@ -13,7 +13,10 @@ models differ from the base model only in the added columns):
   <arm>:counts / random3 / nonllm / rounded (/ llm_sum)   base retrained with the Phase-5 control inputs
   <arm>:shuffled        mean over `test_shuffles` retrained shuffles (share of shuffles >= llm is reported)
   every simple ranking  (04_eval/baselines.py)
-Both arms are reported, even one that failed Phase 5: a negative result on untouched dates is stronger.
+Every arm with facts is reported, even one that failed Phase 5: a negative result on untouched dates is stronger.
+Budget curves (secondary; 04_eval/budget.py): for the main arm, at each budget in PROTOCOL.md `budgets`, the
+LLM's answers are used only for the files picked by the base score (top) or at random (`budget_draws` draws);
+the 100% budget is <main_arm>:llm.
 
 Primary comparison (PROTOCOL.md): <main_arm>:llm against base, mean recall at 20% of lines over
 project-dates, commit-level 95% interval; it WINS if the difference is at least win_rule_recall and the
@@ -23,7 +26,8 @@ commit makes more than half of the positives, and for the primary and the second
 The pilot (manifoldcf, cayenne; test opened 2026-12-15) is reported separately on the old label.
 
 Outputs (outputs/study/test/): per_date_<label>.csv, summary_<label>.csv, per_project_<label>.csv,
-summary_<label>_no_dominant.csv, primary_<label>.json, attribution_<label>.csv, pilot_* files.
+summary_<label>_no_dominant.csv, primary_<label>.json, attribution_<label>_<arm>.csv,
+budget_curve_<label>_<arm>.csv and budget_summary_<label>_<arm>.csv, pilot_* files.
 Usage: .venv/Scripts/python.exe 04_eval/evaluate_final.py [--boot N]
 """
 import json
@@ -33,6 +37,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
+import budget
 import harness
 import protocol
 import seeds
@@ -54,6 +59,8 @@ def settings():
         [p.strip() for p in s["projects"].split(",")]
     s["win_rule_recall"] = float(s["win_rule_recall"])
     s["test_shuffles"] = int(s.get("test_shuffles", 20))
+    s["budgets"] = [float(x) / 100 for x in str(s.get("budgets", "5, 10, 20, 50, 100")).split(",") if x.strip()]
+    s["budget_draws"] = int(s.get("budget_draws", budget.N_DRAWS))
     return s
 
 
@@ -158,6 +165,8 @@ def run(s, label, projects, arms, boot, tag):
         result["primary"] = {"comparison": f"{main}:llm vs base", "difference": d, "ci_low": lo,
                              "ci_high": summ.loc[f"{main}:llm", "ci_high"], "win_rule_recall": s["win_rule_recall"],
                              "wins": bool(d >= s["win_rule_recall"] and lo > 0)}
+    if main in arms:
+        result["budgets"] = run_budgets(s, main, frames, train_dates, boot, tag, out)
     (out / f"primary_{tag}.json").write_text(json.dumps(result, indent=1, default=str))
 
     pd.set_option("display.width", 250)
@@ -168,6 +177,27 @@ def run(s, label, projects, arms, boot, tag):
     print(summ[[c for c in show if c in summ]].round(3).to_string())
     print(json.dumps(result, indent=1, default=str))
     return result
+
+
+def run_budgets(s, arm, frames, train_dates, boot, tag, out):
+    """Budget curves of `arm` on the test dates (secondary): top-scored against random picking."""
+    runs, draws = [], []
+    for p, df in frames.items():
+        test_dates = sorted(set(df.date) - set(train_dates[p]))
+        m, f, x, dr = budget.evaluate_budgets(df, arm, s["base_learner"], s["ranking"], test_dates, mode="fixed",
+                                              train_dates=train_dates[p], budgets=s["budgets"],
+                                              draws=s["budget_draws"])
+        runs.append((m, f, x))
+        draws.append(dr)
+    metrics, found, fixes = harness.merge_runs(runs)
+    draw_rows = pd.concat(draws, ignore_index=True)
+    harness.summarize(metrics, found, fixes, reference="base", n_boot=boot).to_csv(
+        out / f"budget_summary_{tag}_{arm}.csv")
+    c = budget.curve(metrics, found, fixes, draw_rows, s["budgets"], n_boot=boot)
+    c.to_csv(out / f"budget_curve_{tag}_{arm}.csv", index=False)
+    print(f"\nBudget curve ({tag}, arm {arm}): top-scored against random picking (100% = {arm}:llm):")
+    print(c.round(3).to_string(index=False))
+    return c.to_dict("records")
 
 
 def main():

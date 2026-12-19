@@ -1,6 +1,7 @@
 """Checks for the methodology-v2 evaluation code on small made-up data (no data files needed):
 metrics (Popt, tie rule), statistics (commit bootstrap, Wilcoxon, Cliff's delta), rankings, learners,
-the harness (no training on the evaluated date or later), the protocol guard and the arm controls.
+the harness (no training on the evaluated date or later), the protocol guard, the arm controls and
+the budget curves.
 Usage: .venv/Scripts/python.exe -m pytest 04_eval/test_study.py -q
 """
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 
 import arm_controls  # first: puts 03_models and the repo root on sys.path
 import baselines
+import budget
 import evaluate_final
 import harness
 import learners
@@ -204,3 +206,69 @@ def test_history_shuffle_keeps_values_within_date_and_count():
 def test_dominant_dates():
     fixes = {("p", 1): [["a"], ["a"], ["b"]], ("p", 2): [["a"], ["b"]], ("p", 3): [[], []]}
     assert evaluate_final.dominant_dates(fixes) == {("p", 1)}
+
+
+# ---------------------------------------------------------------- budget curves (M14, revised)
+def test_budget_reads_a_share_of_all_files_capped_at_the_readable_ones():
+    assert budget.n_to_read(100, 30, 0.05) == 5
+    assert budget.n_to_read(100, 3, 0.05) == 3                     # capped at the readable files
+    assert budget.n_to_read(10, 5, 0.05) == 1                      # at least one file
+    assert budget.n_to_read(100, 0, 0.5) == 0                      # nothing to read
+    assert budget.n_to_read(100, 80, 1.0) == 80
+
+
+def test_top_picks_the_highest_base_scores_among_readable_files():
+    d = day([10, 30, 20, 40, 50], [0] * 5, path=["a", "b", "c", "d", "e"])
+    score = np.array([0.9, 0.8, 0.8, 0.1, 0.95])
+    readable = np.array([True, True, True, True, False])           # e scores highest but has nothing to read
+    assert list(np.flatnonzero(budget.pick_top(d, score, readable, 2))) == [0, 2]   # tie b/c: smaller file c
+
+
+def test_random_picking_stays_within_readable_files_and_is_seeded():
+    readable = np.array([True, False, True, True, False, True])
+    a, b = (budget.pick_random(readable, 2, np.random.default_rng(3)) for _ in range(2))
+    assert np.array_equal(a, b) and a.sum() == 2 and not (a & ~readable).any()
+
+
+def test_hidden_answers_fall_back_to_the_counts_model():
+    llm, cnt = np.array([0.9, 0.8, 0.7, 0.6]), np.array([0.1, 0.2, 0.3, 0.4])
+    readable = np.array([True, True, True, False])                 # the last file has nothing to read
+    picked = np.array([True, False, False, False])
+    assert list(budget.mixed_score(llm, cnt, readable, picked)) == [0.9, 0.2, 0.3, 0.6]
+    assert np.array_equal(budget.mixed_score(llm, cnt, readable, readable), llm)   # 100% = the llm row
+
+
+def budget_data():
+    df = synthetic(n_dates=4, n_files=80)
+    rng = np.random.default_rng(0)
+    df["n_commit_items"] = rng.integers(0, 3, len(df))
+    df["n_fix_items"] = rng.integers(0, 2, len(df))
+    has = (df.n_commit_items + df.n_fix_items > 0).to_numpy()
+    for c in arm_controls.ARMS["history"]["llm"]:
+        df[c] = rng.random(len(df)) * has
+    return df, sorted(df.date.unique())
+
+
+def test_budget_rows_and_a_budget_covering_every_readable_file_equals_llm():
+    df, dates = budget_data()
+    m, f, x, dr = budget.evaluate_budgets(df, "history", "logreg", "per_line", dates[2:],
+                                          budgets=(0.1, 0.99, 1.0), draws=3)
+    assert set(m.method) == {"base", "counts", "llm", "top_010", "random_010", "top_099", "random_099"}
+    assert len(dr) == 3 * 2 * 2                                    # draws x random rows x dates
+    ref = m[m.method == "llm"].set_index("date")
+    for name in ("top_099", "random_099"):                         # 99% of 80 files > readable files
+        cur = m[m.method == name].set_index("date")
+        assert np.allclose(cur.recall_20, ref.recall_20) and np.allclose(cur.popt, ref.popt)
+        assert (cur.share_readable_read == 1.0).all()
+    k = m[m.method == "top_010"].llm_files
+    assert (k == 8).all()                                          # 10% of 80 files
+
+
+def test_budget_curve_ends_at_the_llm_row():
+    df, dates = budget_data()
+    m, f, x, dr = budget.evaluate_budgets(df, "history", "logreg", "per_line", dates[2:],
+                                          budgets=(0.1, 1.0), draws=3)
+    c = budget.curve(m, f, x, dr, (0.1, 1.0), n_boot=50).set_index("budget")
+    assert c.loc[1.0, "top_recall_20"] == pytest.approx(m[m.method == "llm"].recall_20.mean())
+    assert c.loc[0.1, "top_minus_random"] == pytest.approx(c.loc[0.1, "top_recall_20"] - c.loc[0.1, "random_recall_20"])
+    assert c.loc[0.1, "ci_low"] <= c.loc[0.1, "ci_high"]

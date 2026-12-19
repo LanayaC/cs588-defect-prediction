@@ -11,9 +11,15 @@ improve recall at 20% of lines of code.
 - the base model is smaller, with a score-per-line ranking;
 - evaluation is rolling, with commit-level intervals and simple baselines;
 - one model on all files replaces the swap rules;
-- the main LLM arm reads bug reports open on the date and the candidate file paths;
+- the LLM arm reads each file's history (recent commits and past fixes) once; what is taken from its answers
+  changed (commit types; "any" and "share" instead of sums; evidence-first prompts);
 - every LLM gain must beat a set of controls;
-- the selector is paused.
+- budget curves replace the selector: the LLM's answers are used for 5, 10, 20, 50 or 100% of the files,
+  picked by the base score or at random (nothing learned picks them);
+- the open-report arm is written but left out of this version (2026-12-19).
+
+The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a hosted backend
+(`02_llm/run_openrouter.py`; another model, reported as a deviation).
 
 | Read | For |
 |---|---|
@@ -33,9 +39,9 @@ improve recall at 20% of lines of code.
 | Folder | What it is for |
 |---|---|
 | `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts; `checks/` for the data checks |
-| `02_llm/` | Prompts and scripts for the two LLM arms: history text (M9) and open bug reports (M8) |
+| `02_llm/` | Prompts and scripts of the LLM arm (history text, M9) and of the open-report arm (M8, not in this version) |
 | `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
-| `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/7 runners; the draft's evaluation scripts |
+| `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/6/7 runners; the draft's evaluation scripts |
 | `hand_labels/` | The manual checks of LLM answers |
 | `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
 
@@ -94,14 +100,12 @@ To rebuild from the SmartSHARK dump instead:
 | `select-base` | `04_eval/select_base.py` (Phase 3) | `outputs/study/phase3/` |
 | `power` | `04_eval/power.py` (Phase 2) | `outputs/study/power/` |
 | `history-facts` | `02_llm/history_facts.py` | `data/llm/history_facts.parquet` |
-| `open-reports` | `02_llm/open_reports.py` | `data/llm/open_reports.parquet` |
-| `report-coverage` | `02_llm/checks/open_report_coverage.py --coverage` (go/no-go of the report arm) | `outputs/study/report_checks/` |
-| `report-inputs` | `report_inputs.py`, `report_facts.py`, candidate recall | `data/llm/report_*.parquet` |
-| `report-run` | `run_qwen.py --arm reports`, `report_facts.py`, localisation quality | `data/llm/report_answers.parquet`, `report_facts.parquet` |
-| `arm-history`, `arm-reports` | `04_eval/arm_controls.py` (Phase 5) | `outputs/study/phase5_<arm>/` |
+| `arm-history` | `04_eval/arm_controls.py --arm history` (Phase 5) | `outputs/study/phase5_history/` |
+| `budget` | `04_eval/budget.py` (Phase 6: top-scored against random picking at 5-100% of files) | `outputs/study/budget_history/` |
 | `final-test` | `04_eval/evaluate_final.py` (Phase 7; refuses unless PROTOCOL.md is frozen) | `outputs/study/test/` |
+| `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports` | the open-report arm; only with `--with-reports` (not in this version) | `data/llm/report_*.parquet`, `outputs/study/phase5_reports/` |
 
-`llm-run` and `report-run` exit with code 2 until every LLM response is saved. The full order, with the
+`llm-run` exits with code 2 until every LLM response is saved (without a GPU: `02_llm/run_openrouter.py`). The full order, with the
 machines, inputs and go/no-go checks, is in [PLAN.md](PLAN.md).
 
 ### 4. LLM step (GPU machine, Linux)
@@ -127,6 +131,7 @@ of calling the model.
 | Bootstrap | 42 | `04_eval/stats.py` commit-level bootstrap |
 | Power | 42 | `04_eval/power.py` simulations |
 | Controls | 42 | `04_eval/arm_controls.py`, `evaluate_final.py`: random columns and shuffles |
+| Budget | 42 | `04_eval/budget.py`: random picking of the files the LLM reads (20 draws) |
 | C2 sample | 42 | `01_data/eda/06_manual_inputs.py` |
 | EDA random / lineage sample | 42 / 7 | `01_data/eda/03_snapshot_eda.py`, `04_lineage_check.py` |
 | Keyword examples | 42 | `02_llm/keyword_counts.py` |

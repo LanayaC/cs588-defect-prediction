@@ -102,13 +102,36 @@ same inputs, prompts and settings reads them by key and gets the same answers.
 - **Full run (run 20261215T105353Z):** 4,321 new responses in about 7 minutes; with the smoke test,
   4,341/4,341 saved. JSON parsed 100%, every finish reason `stop`, every answer covered.
 
-## Methodology v2: two arms, one cache
+## Methodology v2: arms and one cache
 - **History arm:** prompts `fix_item` v3 and `commit_message` v2 (evidence first). Their request keys differ
   from the draft's, so the whole history arm is generated again: `run_qwen.py` (default `--arm history`).
-- **Report arm:** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
+- **Report arm (not in this version of the study, 2026-12-19):** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
   - Inputs: `data/llm/report_inputs.parquet`.
   - Each request's schema keeps only that report's candidates (`F01`...`Fn`), and `max_tokens` is 400
     (`llm_config.json`, `report_arm`).
   - Answers: `report_answers.parquet`.
 - Both arms share `data/llm/responses/`. Zip it after each run. The order of the runs, and the checks before
   them, are in [../PLAN.md](../PLAN.md) (Phases 4a and 4b).
+
+## Without a GPU: the hosted backend (`run_openrouter.py`)
+- **What it is:** the same inputs, prompt versions and JSON schemas, sent to one fixed OpenRouter provider
+  (`llm_config_openrouter.json`): `qwen/qwen3.5-9b`, provider `primeintellect/bf16` with no fallback, thinking
+  off, temperature 0, top-20 logprobs. The provider accepts no seed.
+- **It is not the pinned model** (Qwen3.5-9B in bf16 on a hosted server, not Qwen3-8B-AWQ on our vLLM).
+  Results from it are a deviation: record it in PROTOCOL.md (LLM backend row) and `deviations_from_draft.md`.
+  Use one backend for a whole run.
+- **Cache:** each request is keyed by the sha256 of everything that defines it (backend, model, provider,
+  sampling, schema, prompt id/version/hash, messages) and saved in `data/llm/responses/`; the keys never
+  collide with the vLLM ones. Reruns send only the missing requests. A manifest per run (counts, cost,
+  errors, config; never the key) goes to `data/llm/runs/openrouter-<time>.json`.
+- **Probabilities:** the API returns token strings, not ids, so the answer token is found by UTF-8 byte
+  offsets (`llm._token_at`); the probability is computed as before from the top-20 logprobs.
+- **Commands** (the key only in the shell, never in a file):
+  ```
+  .venv/Scripts/python.exe 02_llm/run_openrouter.py --dry-run
+  .venv/Scripts/python.exe 02_llm/run_openrouter.py --limit 20     # read 5 answers by hand
+  .venv/Scripts/python.exe 02_llm/run_openrouter.py
+  ```
+- **Pilot run (2026-12-19, run openrouter-20261219T095339Z):** 4,341 history inputs (manifoldcf, cayenne),
+  4 minutes, $0.23, no failures; JSON parsed 100%, the evidence before the answers in 100%, no answer cut
+  by `max_tokens`, every answer's probability covered.

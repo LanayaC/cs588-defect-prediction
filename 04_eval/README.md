@@ -31,7 +31,8 @@ are still closed; no bootstrap intervals yet.
 | `select_base.py` | Phase 3: 4 learners x 3 rankings + simple rankings on the dev dates; writes the choice. |
 | `power.py` | Phase 2: power simulation; the smallest detectable difference sets the win rule. |
 | `arm_controls.py` | Phase 5: each LLM arm against counts, random columns, non-LLM facts, rounded facts and retrained shuffles; PASS/FAIL. |
-| `evaluate_final.py` | Phase 7: the test, once; refuses unless `PROTOCOL.md` is frozen. |
+| `budget.py` | Phase 6: budget curves. At 5, 10, 20 and 50% of files, the LLM answers are used only for the files with the highest base score (`top`) or for random files (`random`, 20 draws); other readable files get the `counts` model's score. 100% is the `llm` row. Reports top - random with commit-level intervals and the LLM items read. |
+| `evaluate_final.py` | Phase 7: the test, once; refuses unless `PROTOCOL.md` is frozen. Also writes the main arm's budget curve on the test dates. |
 | `test_study.py` | Tests of the above on made-up data. |
 
 Outputs (git-ignored) go to `outputs/study/<phase>/`. The commands and what each output compares are in

@@ -5,9 +5,19 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 - How to run everything, step by step: [PLAN.md](PLAN.md).
 - The decisions to freeze before the test: [PROTOCOL.md](PROTOCOL.md).
 
+**Revision of 2026-12-19 (group decision).** Three things changed since the first version of this file:
+- **The open-report arm (M8) is left out of this version,** for time. Its code stays and is unit-tested; it runs only with `reproduce.py --with-reports`. The history arm (M9–M11) is now the only LLM arm, so `main_arm: history`.
+- **The budget is back, without a selector (M14).** The LLM reads every file once (the 100% budget). Smaller budgets (5, 10, 20 and 50% of files) are simulated by hiding the answers of the files that were not picked. Files are picked by a simple rule, the highest base-model scores, and compared with random picking. Nothing learned does the picking: there is no ridge model.
+- **The primary comparison is unchanged:** the LLM model at 100% against the base model, with the controls (M13). The budget curves are secondary.
+
+**What the study asks now:**
+- **RQ1:** Does adding the LLM's reading of each file's history (commit types, and the three fix-item answers) to the base model find more future bug-fix files in the first 20% of lines? The gain must also beat the controls: the counts, a keyword version, random columns and shuffled answers.
+- **RQ2:** When the LLM may read only 5–50% of the files, does reading the files the base model scores highest beat reading random files, and how much of the 100% result is kept?
+
 **Status words used below:**
 - **Done:** the code is written and was checked, by unit tests or by a run on the pilot data (manifoldcf, cayenne).
 - **Ready, needs data:** the code is written and unit-tested, but it needs data that only exists after a MongoDB re-export, a snapshot rebuild or a GPU run.
+- **Not in this version:** written and unit-tested, but left out of this version of the study by a group decision.
 - **Not done:** deliberately left out; the reason is given.
 
 ## 1. At a glance
@@ -21,13 +31,13 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 | M5 | Win rule | 2 points of recall, 6 comparisons | rule from a **power simulation**; **one primary comparison** in PROTOCOL.md; test guarded until frozen | Done (rule still TBD) |
 | M6 | Base model | LightGBM, 200 trees, 31 leaves | candidates: **small LightGBM with early stopping**, **logistic regression**, small LightGBM on percentiles; draft kept | Done |
 | M7 | Ranking | Equation 1 | **score per line**, Equation 1 and **classify-before-sort** compared | Done |
-| M8 | What the LLM reads (main arm) | file histories | **bug reports open on the date + up to 20 candidate file paths** | Ready, needs data |
-| M9 | History-text arm | 6 facts, summed | redone: **commit-type shares** + 3 fix-item facts; expected negative | Done (needs a GPU re-run) |
+| M8 | Open-report arm | – | bug reports open on the date + up to 20 candidate file paths | **Not in this version** (time); code kept |
+| M9 | History-text arm (**the main arm**) | 6 facts, summed | redone: **commit-type shares** + 3 fix-item facts; workaround, revert and unlinked fix dropped | Done (needs a GPU re-run, or the hosted backend) |
 | M10 | Fact form | sums of probabilities | **any** (max) and **share** (mean); values below 0.001 set to 0 | Done |
 | M11 | Prompts and masking | answer before evidence, "quote" placeholder, pilot keys only | **evidence first**, no placeholder, **all 12 projects' keys masked** | Done (hand check not done) |
 | M12 | Re-scoring | 2 re-scoring models + swap rules | **one model on all files**; LLM facts are extra columns (0 if none) | Done |
 | M13 | Controls | control model + non-retrained placebo | **counts, 3 random columns, non-LLM version, rounded, retrained shuffles** | Done |
-| M14 | Budget and selector | ridge selectors A/B/C, 10% of files | **paused**; no ridge model is trained | Not done (by design) |
+| M14 | Budget and picking | ridge selectors A/B/C, 10% of files | **budget curves** at 5, 10, 20, 50 and 100% of files: the files with the **highest base score** against **random** files; one LLM run; no ridge | Done |
 | M15 | Other signals | – | fix recency, design-pattern roles, code-reading signals: **not adopted** | Not done (by design) |
 
 ## 2. The changes, one by one
@@ -140,7 +150,9 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   "Files read" is reported next to recall.
 - **Code:** `04_eval/baselines.py` (`MODEL_RANKINGS`).
 
-### M8. Main LLM arm: bug reports open on the date, matched to file paths
+### M8. Open-report arm: bug reports open on the date, matched to file paths
+> **Not in this version (2026-12-19).** Left out for time. Everything below is written and unit-tested, and runs with `reproduce.py --with-reports` once the MongoDB re-export with status events exists. On the pilot, an upper bound of its go/no-go number (dev positives fixed for a report *created* before the date) was 24.1%, already under the 25% threshold (cayenne 39%, manifoldcf 6%).
+
 - **Before:** the LLM read each file's history (fix items and commit messages). All files of one commit got the same answer (D1, D10).
 - **Now:** for each bug report that was **open on date d**, the LLM reads the report as it stood on d and a numbered list of up to 20 **candidate file paths** (no file content). It answers:
   - `clues`, the report's own words that point to the fault (written first);
@@ -177,10 +189,11 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 
 - **Status:** Ready, needs data. It needs the re-export with status events (MongoDB) and a GPU run. The parts that need no data are unit-tested: the as-of logic, stack frames, class-name rules, search, facts and schema.
 
-### M9. History-text arm: redone, expected to be negative
+### M9. History-text arm: redone; the main arm
+- **What the LLM reads is unchanged:** each file's recent commits and its past fixes (with the bug reports they fixed). What changed is what is taken from the answers.
 - **Before:** six yes/no facts (high-risk kind, cause unclear, partial fix, unlinked fix, workaround, revert), summed over the items.
 - **Now:**
-  - The commit prompt asks only for the commit **type** (`commit_message` v2).
+  - The commit prompt asks only for the commit **type**: fix, behavior change, cleanup or unclear (`commit_message` v2). The LLM already answered this in the draft, but the answer was never used.
   - The fix-item prompt keeps its three questions (`fix_item` v3).
   - The facts per file and date (`02_llm/history_facts.py`) are:
     - the counts `n_commit_items` and `n_fix_items`;
@@ -192,7 +205,9 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - Workaround and revert are almost always 0, and unlinked fix is forced to 0 by the issue link (D7).
   - The study still owes an honest answer to "does reading history text help?".
 - **Code:** `02_llm/history_facts.py` (new; the draft's `llm_facts.py` is kept to reproduce the draft results) and `02_llm/prompts/`.
-- **Pilot run (dev dates, old label, draft prompts):** the arm fails its controls. llm 0.363 against base 0.386, counts 0.383 and keyword version 0.423. This is as expected, and it is reported as a negative result.
+- **Pilot runs (dev dates, old label):** the arm fails its controls both times, as expected. It is reported as a negative result.
+  - With the draft prompts' saved answers (Qwen3-8B): llm 0.363 against base 0.386, counts 0.383 and keyword version 0.423.
+  - With the new prompts, on the hosted Qwen3.5-9B (2026-12-19; a deviation, see LLM backend under section 3): llm 0.394 against base 0.386 (difference +0.008, interval −0.07 to +0.09), counts 0.383 and keyword version 0.423. 10% of the 40 shuffles reach llm. Among files with the same number of commits, only the "fix" share carries a signal (AUC 0.61; keyword version 0.58); the three fix-item facts are at chance (0.50–0.52).
 
 ### M10. Facts as "any" and "share", near-zero set to 0
 - **Before:** sums of answer probabilities (deviation D4).
@@ -247,13 +262,38 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - history arm: the AUC of each fact *within files of the same item count*;
   - report arm: recall counting only positives that were not fixed in the previous 12 months.
 
-### M14. Budget and selector: paused
-- **Not done, by design.** No selector or ridge model is trained in this branch.
+### M14. Budget: simple picking at five budgets, no selector (revised 2026-12-19)
+- **Draft:** two ridge selectors predicted, per file, the benefit of reading its fixes or its commits. Methods A, B and C read 10% of the files.
+- **First version of this branch:** paused; no budget at all.
+- **Now:** budget curves. On each evaluation date, for each budget b in 5, 10, 20, 50 and 100% of files:
+
+  | Step | Rule |
+  |---|---|
+  | Files that can be read | at least one recent commit or past fix (`n_commit_items` + `n_fix_items` > 0) |
+  | How many are read (K) | b × the production files on the date, rounded down, at least 1, at most the readable files |
+  | **top** | the K readable files with the **highest base-model score** (the raw score, not the size-adjusted ranking); ties: smaller file, then path |
+  | **random** | K readable files drawn at random; 20 draws per date (seed `seeds.BUDGET`), averaged |
+  | Score of a picked file | the `llm` model of Phase 5 (six facts + counts + LLM facts) |
+  | Score of a readable file that was **not** picked | the `counts` model (six facts + counts): the same learner on the same rows, without the LLM facts, because its answers are hidden |
+  | Score of a file with nothing to read | the `llm` model: its LLM facts are 0 and known without any LLM call |
+  | Ranking, tie rule, dates | as in Phase 5 (the Phase-3 ranking, random tie-break, rolling over the middle dates; trained on all dev dates in the test) |
+
+  So the 100% budget **is** the `llm` row, and a budget changes only whose LLM answers are used.
+- **The LLM runs once.** It reads every readable file at every date; smaller budgets reuse the saved answers. This is the paper's "offline run, then simulate the budget" design, without the selectors.
+- **Reported per budget (secondary):**
+  - the recall at 20% of lines of top and random, with `base`, `counts` and `llm` as references;
+  - top minus random, with a commit-level 95% interval, Wilcoxon and Cliff's delta;
+  - random's spread over its 20 draws;
+  - what the LLM read: the files (K), the share of readable files, and the LLM items (the calls a team would pay for).
 - **Why:**
-  - The budget was not a real constraint: all pilot histories took about 7 GPU-minutes (A1).
-  - The ridge selectors' targets were at least 97% zeros, and their R² was below 0 on left-out dates (F1).
-  - Their dev numbers used later dates (F2).
-- `03_models/selector.py` and `rescore_model.py` stay only to reproduce the draft results. Phase 6 (a selector redone with a token budget, earlier dates only, and a target for the whole chosen set) would come back only if an arm passes Phase 5, or if the group keeps it as a secondary result.
+  - **It keeps the paper's question** (where is a limited LLM budget best spent?) without a learned selector. The ridge selectors' targets were at least 97% zeros, their R² was below 0 on left-out dates (F1), and their dev numbers used later dates (F2).
+  - **Random picking is the fair comparison:** same K, same models, only the choice of files differs.
+  - **The raw base score is the obvious rule a team would use** ("read the files most likely to need a fix"), whatever their size.
+  - **The counts model for hidden answers** keeps the two scores on one scale. A single LLM model with 0 in place of hidden answers would read 0 as "the LLM said no to everything" and move those files for reasons unrelated to reading. Mixing the base model with a re-scoring model had a scale gap of 60–87% of files (E1).
+  - **One run is realistic here:** reading every pilot history took about 7 GPU-minutes (A1), or $0.23 on the hosted backend.
+- **Pilot run (dev dates, old label, hosted Qwen3.5-9B answers):** no budget shows a difference. Top minus random is +0.010 at 5%, −0.008 at 10%, +0.008 at 20% and +0.002 at 50%; no interval lies above 0, and the curve stays between `counts` (0.383) and `llm` (0.394). At the same K, the top-scored files have about 2.4 times as many history items as random files (5%: 485 against 202), so equal file budgets are not equal LLM costs (A2).
+- **Code:** `04_eval/budget.py` (dev run and the functions), `04_eval/evaluate_final.py` (`run_budgets`, on the test dates), `reproduce.py` stage `budget`, settings `budgets` and `budget_draws` in PROTOCOL.md.
+- `03_models/selector.py` and `rescore_model.py` stay only to reproduce the draft results.
 
 ### M15. Ideas not adopted
 Fix recency, design-pattern roles from class names, and history signals that read the file's own changes are not implemented. The reasons are in the plan, section M15.
@@ -261,15 +301,17 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 ## 3. What did not change
 - **Data rules:** snapshot dates, file selection, the six facts and the label rules (`01_data/DATA_RULES.md`). The rebuild only **adds** the two fix-commit columns; `check_rebuild_vs_existing.py` checks that everything else is identical.
 - **LLM setup:** Qwen3-8B-AWQ at the pinned revision, vLLM 0.35.0, greedy decoding and the response cache. Probabilities still come from logprobs (`llm.value_probs`).
+- **LLM backend for machines without a GPU (added 2026-12-19):** `02_llm/run_openrouter.py` sends the same inputs, prompts and schemas to one fixed OpenRouter provider (`02_llm/llm_config_openrouter.json`: `qwen/qwen3.5-9b`, `primeintellect/bf16`, thinking off, temperature 0, top-20 logprobs). It writes the same `answers.parquet`, so everything after it runs unchanged. **It is not the pinned model** (another model, a hosted server, no seed), so results from it are a deviation and must be reported as such. The API key is read from `OPENROUTER_API_KEY` and is never saved.
 - **The history-arm inputs:** the same items, except the wider masking.
 - **The draft scripts:** `base_model.py`, `evaluate_base.py`, `rescore_model.py`, `selector.py`, `final_labels.py`, `final_test.py` and `llm_facts.py` still run unchanged, so the draft results stay reproducible.
-- **Seeds:** in `seeds.py`. Two were added: `POWER` and `CONTROLS`.
+- **Seeds:** in `seeds.py`. Three were added: `POWER`, `CONTROLS` and `BUDGET`.
 
 ## 4. Not implemented, and why
 
 | Item from the plan | Why not |
 |---|---|
-| Phase 6 selector (M14) | Paused by design until an arm passes Phase 5 (decision 6) |
+| Open-report arm (M8) | Left out of this version for time (2026-12-19). Code kept and unit-tested; `reproduce.py --with-reports` |
+| A learned selector (ridge or any other model) for M14 | Dropped: files are picked by the base score or at random (M14) |
 | B1: pilot test labels with git renames (`04_eval/final_labels.py`) | Post-mortem only; it changes nothing in the new test |
 | M11 hand check before the full run | Needs two people; the sample and kappa are a manual step (PLAN.md, Phase 4b) |
 | H3: committed data (`release_2026-12-15/`, `final_dates_test/labels/`) | A group decision; this branch adds no data |
@@ -284,12 +326,13 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 | `llm` must beat every row, `rounded` included | `rounded` must still beat `counts` | `rounded` is nearly the same as `llm` by design, so "beat it" would fail every time; the plan's intent ("the gain is not in near-zero digits") is what is tested |
 | 40 retrained shuffles | 40 in Phase 5; `test_shuffles: 20` on the test dates | Test-time cost; set in PROTOCOL.md, so it can be raised before the freeze |
 | `03_models/candidates.py`, `02_llm/candidates.py`, edit `llm_facts.py` | `03_models/learners.py`, `02_llm/report_candidates.py`, new `02_llm/history_facts.py` | Names say what the files hold; the draft's `llm_facts.py` stays to reproduce the draft |
-| `reproduce.py` stages `llm-facts`, `rescore`, `evaluate`, `final-test` | Stages `project-checks`, `select-base`, `power`, `history-facts`, `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-history`, `arm-reports`, `final-test` | They follow the phases of the plan |
+| `reproduce.py` stages `llm-facts`, `rescore`, `evaluate`, `final-test` | Stages `project-checks`, `select-base`, `power`, `history-facts`, `arm-history`, `budget`, `final-test`; the report stages (`open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports`) only with `--with-reports` | They follow the phases of the plan |
+| Phase 6: a selector with a token budget | Budget curves with simple picking (`04_eval/budget.py`) | Group decision of 2026-12-19: no learned picking (M14) |
 | Phase 7 test script name | `04_eval/evaluate_final.py` | Named like `evaluate_base.py`; a `test_*.py` name would be collected by pytest |
 | Python 3.13.1 | The local `.venv` on this machine was made with 3.14.0 (the only Python installed) | The code runs on both. The `env` stage and `test_repro.py`'s version test fail on 3.14, as they should; use 3.13.1 for the real runs |
 
 ## 6. How it was checked
-- **Unit tests:** `04_eval/test_study.py` (19 tests) and `02_llm/test_reports.py` (20 tests), both on made-up data. `02_llm/test_llm.py` was updated to the new prompt layouts, and keeps a test that the draft answers still parse. They cover:
+- **Unit tests:** `04_eval/test_study.py` (25 tests) and `02_llm/test_reports.py` (20 tests), both on made-up data. `02_llm/test_llm.py` (11 tests) was updated to the new prompt layouts, keeps a test that the draft answers still parse, and tests the hosted backend's answer positions. They cover:
   - Popt and the tie rule;
   - the bootstrap's point estimate and its degenerate cases;
   - the exact Wilcoxon test;
@@ -300,23 +343,25 @@ Fix recency, design-pattern roles from class names, and history signals that rea
   - the shuffles;
   - open-on-date (reopened reports, a type changed later, missing events);
   - stack frames and class names;
-  - masking.
-- **Whole suite:** 116 tests. 114 pass and 1 is skipped; the one failure is the Python-version check, which is expected on the 3.14 venv.
-- **End-to-end runs on the pilot data** (dev dates; the test runner with the freeze guard bypassed in a scratch script and made-up settings, nothing committed): `select_base.py`, `power.py`, `project_checks.py`, `history_facts.py`, `arm_controls.py --arm history` and `evaluate_final.py`.
-- **Not yet run on real data:** every script of the report arm (the export has no status events yet) and every script on the 12 projects. PLAN.md lists the order.
+  - masking;
+  - the budget step: how many files a budget reads, top picking and its tie rule, seeded random picking, the fallback to the `counts` model for hidden answers, and that a budget covering every readable file gives exactly the `llm` row.
+- **Whole suite (2026-12-19):** 123 tests; 121 pass. The two failures are expected on this machine: the Python-version check (the venv uses 3.14), and the checksum list, because the two hand-labelled release snapshots (commons-math, wss4j) were copied into `data/processed/` for a dev run and are not in the pinned list.
+- **End-to-end runs on the pilot data** (dev dates; the test runner with the freeze guard bypassed in a scratch script and made-up settings, nothing committed): `select_base.py`, `power.py`, `project_checks.py`, `history_facts.py`, `arm_controls.py --arm history`, `budget.py` and `evaluate_final.py`. On 2026-12-19 the history arm was rerun with the new prompts through `run_openrouter.py` (4,341 inputs, $0.23, no failures, every answer valid JSON with the evidence first).
+- **On commons-math and wss4j (release of 2026-12-17, `label_clean`):** `select_base.py` and `power.py` only. The release has no text tables, so neither LLM arm can run until the export exists.
+- **Not yet run on real data:** every script of the report arm (the export has no status events yet) and the LLM arm on the 12 projects. PLAN.md lists the order.
 
 ## 7. Files
 
 **New:**
 - repo root: `protocol.py`, `PROTOCOL.md`, `PLAN.md`, this file;
 - `01_data/checks/`: `line_label_coverage.py`, `project_checks.py`;
-- `02_llm/`: `history_facts.py`, `open_reports.py`, `report_candidates.py`, `report_inputs.py`, `report_facts.py`, `checks/open_report_coverage.py`, `prompts/report_files.txt`, `prompts/report_files.schema.json`, `test_reports.py`;
+- `02_llm/`: `history_facts.py`, `open_reports.py`, `report_candidates.py`, `report_inputs.py`, `report_facts.py`, `checks/open_report_coverage.py`, `prompts/report_files.txt`, `prompts/report_files.schema.json`, `test_reports.py`, `run_openrouter.py` and `llm_config_openrouter.json` (hosted backend);
 - `03_models/learners.py`;
-- `04_eval/`: `harness.py`, `stats.py`, `baselines.py`, `study.py`, `select_base.py`, `power.py`, `arm_controls.py`, `evaluate_final.py`, `test_study.py`.
+- `04_eval/`: `harness.py`, `stats.py`, `baselines.py`, `study.py`, `select_base.py`, `power.py`, `arm_controls.py`, `budget.py`, `evaluate_final.py`, `test_study.py`.
 
 **Changed:**
 - `01_data/`: `build_snapshots.py` (fix-commit columns, `--open-test`), `export_tables.py` (status, resolution and type events), `eda/common.py` (project lists), `make_release.py`, `checks/check_rebuild_vs_existing.py` (the new columns);
-- `02_llm/`: `build_inputs.py` (masking), `keyword_facts.py` (`kw_type`), `llm.py` (per-request schema, report fields), `run_qwen.py` (`--arm`), `llm_config.json` (`report_arm`), `prompts/` (new versions), `test_llm.py`;
+- `02_llm/`: `build_inputs.py` (masking), `keyword_facts.py` (`kw_type`), `llm.py` (per-request schema, report fields; answer positions from token byte lengths for the hosted backend), `run_qwen.py` (`--arm`), `llm_config.json` (`report_arm`), `prompts/` (new versions), `test_llm.py`, `checks/open_report_coverage.py` (a clear stop when the fix-commit columns are missing);
 - `03_models/dev_data.py` (label choice, `load_test`);
-- `04_eval/metrics.py` (`date_metrics`, `popt`);
-- repo root: `reproduce.py` (stages), `seeds.py`.
+- `04_eval/metrics.py` (`date_metrics`, `popt`), `04_eval/evaluate_final.py` (budget curves on the test dates);
+- repo root: `reproduce.py` (stages; report stages behind `--with-reports`), `seeds.py` (`BUDGET`).

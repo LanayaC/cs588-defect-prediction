@@ -5,10 +5,12 @@
   python reproduce.py --list            list the stages
   python reproduce.py --only tests      one stage
   python reproduce.py --from base-model --to keyword-facts
+  python reproduce.py --with-reports    also the open-report arm (M8; not part of this version of the study)
 
 Run it with the project interpreter (.venv/Scripts/python.exe on Windows, .venv/bin/python
 elsewhere). Stops at the first failing stage. llm-run needs the GPU machine unless every LLM
-response is already saved (exit code 2 otherwise).
+response is already saved (exit code 2 otherwise); without a GPU, 02_llm/run_openrouter.py is the hosted
+alternative (another model: a reported deviation, see 02_llm/LLM_RUN.md).
 The newest 3 dates stay closed: no stage reads their labels (the snapshots hold none).
 """
 import hashlib
@@ -112,6 +114,16 @@ STAGES = {
     "llm-run": ("Qwen answers via the response cache (GPU for missing responses)", [py("02_llm/run_qwen.py")]),
     "history-facts": ("history-text facts per file and date: shares and any (M9, M10)",
                       [py("02_llm/history_facts.py")]),
+    "arm-history": ("Phase 5: history-text arm against its controls (M9, M12, M13)",
+                    [py("04_eval/arm_controls.py", "--arm", "history")]),
+    "budget": ("Phase 6: budget curves, top-scored against random picking, 5-100% of files (M14)",
+                [py("04_eval/budget.py", "--arm", "history")]),
+    "final-test": ("Phase 7: the test, once; refuses unless PROTOCOL.md is frozen and committed",
+                   [py("04_eval/evaluate_final.py")]),
+}
+# The open-report arm (M8) is left out of this version of the study (2026-12-19, time); its code is kept and
+# runs only with --with-reports, after the history arm.
+REPORT_STAGES = {
     "open-reports": ("bug reports open on each date, from issue change events (M8, B9)",
                      [py("02_llm/open_reports.py")]),
     "report-coverage": ("GO/NO-GO: share of dev positives fixed for an already-open report (M8)",
@@ -122,12 +134,8 @@ STAGES = {
     "report-run": ("Qwen on the report inputs via the response cache (GPU for missing responses)",
                    [py("02_llm/run_qwen.py", "--arm", "reports"), py("02_llm/report_facts.py"),
                     py("02_llm/checks/open_report_coverage.py", "--quality")]),
-    "arm-history": ("Phase 5: history-text arm against its controls (M9, M12, M13)",
-                    [py("04_eval/arm_controls.py", "--arm", "history")]),
     "arm-reports": ("Phase 5: open-report arm against its controls (M8, M12, M13)",
                     [py("04_eval/arm_controls.py", "--arm", "reports")]),
-    "final-test": ("Phase 7: the test, once; refuses unless PROTOCOL.md is frozen and committed",
-                   [py("04_eval/evaluate_final.py")]),
 }
 
 
@@ -143,18 +151,25 @@ def run(name, desc, steps):
         if r.returncode:
             print(f"\nStage {name} failed (exit {r.returncode}).")
             if name in ("llm-run", "report-run") and r.returncode == 2:
-                print("Expected until the LLM responses exist: run this stage on the GPU machine "
-                      "(02_llm/LLM_RUN.md, PLAN.md).")
+                print("Expected until the LLM responses exist: run this stage on the GPU machine, or use "
+                      "02_llm/run_openrouter.py (02_llm/LLM_RUN.md, PLAN.md).")
             sys.exit(r.returncode)
     print(f"--- {name} done in {time.time() - t:.0f} s", flush=True)
 
 
 def main(argv):
     stages = {**(DUMP_STAGES if "--from-dump" in argv else {}), **STAGES}
+    if "--with-reports" in argv:                       # after arm-history, before budget
+        names = list(stages)
+        cut = names.index("budget")
+        stages = {**{n: stages[n] for n in names[:cut]}, **REPORT_STAGES, **{n: stages[n] for n in names[cut:]}}
     if "--list" in argv:
-        for n, (d, _) in {**DUMP_STAGES, **STAGES}.items():
-            print(f"  {n:15s} {d}{'  [--from-dump only]' if n in DUMP_STAGES else ''}")
+        for n, (d, _) in {**DUMP_STAGES, **STAGES, **REPORT_STAGES}.items():
+            tag = "  [--from-dump only]" if n in DUMP_STAGES else "  [--with-reports only]" if n in REPORT_STAGES else ""
+            print(f"  {n:15s} {d}{tag}")
         return
+    if "--only" in argv and argv[argv.index("--only") + 1] in REPORT_STAGES:
+        stages = {**stages, **REPORT_STAGES}
     names = list(stages)
     if "--only" in argv:
         names = [argv[argv.index("--only") + 1]]

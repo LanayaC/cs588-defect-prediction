@@ -8,6 +8,7 @@ RANDOM_BASELINE = 42    # 04_eval/evaluate_base.py: random reading order, 20 rep
 BOOTSTRAP = 42          # 04_eval/stats.py: commit-level bootstrap intervals (methodology-v2)
 POWER = 42              # 04_eval/power.py: simulated test sets
 CONTROLS = 42           # 04_eval/arm_controls.py and evaluate_final.py: random columns and shuffles
+BUDGET = 42             # 04_eval/budget.py: random picking of the files the LLM reads (20 draws per date)
 C2_SAMPLE = 42          # 01_data/eda/06_manual_inputs.py: the frozen 160-item hand-label sample
 EDA_RANDOM = 42         # 01_data/eda/03_snapshot_eda.py: random baseline and simulated bootstrap
 LINEAGE_SAMPLE = 7      # 01_data/eda/04_lineage_check.py: files sampled for the git --follow check

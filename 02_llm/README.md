@@ -55,7 +55,7 @@ masked.
 | `history_facts.py` | Per file and date: item counts, commit-type shares, and any/share of the 3 fix-item facts (values below 0.001 set to 0), plus their keyword versions. Replaces `llm_facts.py` for the new study (kept for the draft). |
 | `keyword_facts.py` | Adds `kw_type`, the frozen keyword rule for commit type (analysis script 17). |
 
-**Open-report arm (M8):** the LLM reads a bug report open on the date plus up to 20 candidate file paths, and says which files a fix would change.
+**Open-report arm (M8; not in this version of the study, 2026-12-19):** the LLM reads a bug report open on the date plus up to 20 candidate file paths, and says which files a fix would change.
 
 | File | What it does |
 |---|---|
@@ -69,3 +69,9 @@ masked.
 
 `run_qwen.py --arm reports` runs the report arm through the same response cache; the default arm is the
 history arm.
+
+**Hosted backend (no GPU):** `run_openrouter.py` sends the same inputs, prompts and schemas to one fixed
+OpenRouter provider (`llm_config_openrouter.json`: `qwen/qwen3.5-9b` on `primeintellect/bf16`, thinking off,
+temperature 0, top-20 logprobs) and writes the same `answers.parquet`. It is another model than the pinned one,
+so its answers are a reported deviation. The API key comes from `OPENROUTER_API_KEY` and is never saved.
+Details: [LLM_RUN.md](LLM_RUN.md).
