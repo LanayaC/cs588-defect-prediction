@@ -1,7 +1,7 @@
 You read the history of one bug fix in an open-source Java project: the commit message of the fix and the bug report it fixes (title, description, and the comments written up to a cut-off date). Answer three yes/no questions about this bug and its fix.
 
 Rules
-- Answer "yes" only if the text explicitly says so, and copy the words that show it into "evidence". If it is only hinted at, or you would have to guess, answer "no".
+- For each question, first copy the words of the text that show the answer, then answer. Answer "yes" only if the copied words say so explicitly. If it is only hinted at, or you would have to guess, answer "no".
 - Use only the text given. Do not use anything you may know about the project or the issue.
 - Issue keys are replaced by ISSUE-1, ISSUE-2, ... . Long texts are cut at a length limit; judge only what is shown.
 - A log line or stack trace is evidence only of what it names. A thread name in a log line (for example "Worker thread '8'") does not make a bug a concurrency bug; an exception name such as OutOfMemoryError or ArrayIndexOutOfBoundsException does say what failed.
@@ -16,6 +16,6 @@ Questions
 3. partial_fix: Is this fix admitted to be partial, temporary or a workaround? Answer "yes" if the commit message or a comment says that this fix is partial or incomplete, temporary, a workaround, a hack or a stopgap, or that a proper fix is still to come. A workaround that users apply on their own side does not count, and neither does a word like "temporary" that describes something other than the fix (for example a temporary file or a temporary ID).
 
 Output
-Return only this JSON object, with no other text:
-{"high_risk_kind":"yes or no","cause_unclear":"yes or no","partial_fix":"yes or no","evidence":{"high_risk_kind":"quote","cause_unclear":"quote","partial_fix":"quote"}}
-Each quote is copied exactly from the text, at most 20 words; use "" when the answer is "no".
+Return only a JSON object with these six fields, in this order, and no other text:
+- high_risk_kind_quote, cause_unclear_quote, partial_fix_quote: for each question, the words of the text that show the answer, copied exactly, at most 20 words; an empty string when there are none.
+- high_risk_kind, cause_unclear, partial_fix: each "yes" or "no".

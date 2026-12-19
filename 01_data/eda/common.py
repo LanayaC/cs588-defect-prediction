@@ -17,6 +17,13 @@ DB_NAME = "smartshark_2_2"
 # production Java); kylin skipped: only 4 usable dates, none for training.
 PROJECTS = ["manifoldcf", "cayenne"]
 BACKUP_PROJECTS = ["tika", "nutch"]
+# methodology-v2 (IMPLEMENTED_METHODOLOGY.md, change M1): the study now runs on the 12 hand-labelled
+# projects with enough clean-buggy files (01_data/release_files/README.md). manifoldcf and cayenne are
+# the pilot, whose test dates were opened early; PROJECTS stays the pilot so the draft scripts still run.
+PILOT_PROJECTS = ["manifoldcf", "cayenne"]
+METHOD_PROJECTS = ["ant-ivy", "commons-math", "wss4j", "commons-configuration", "commons-vfs", "opennlp",
+                   "commons-compress", "parquet-mr", "giraph", "commons-jcs", "commons-net", "santuario-java"]
+STUDY_PROJECTS = METHOD_PROJECTS + PILOT_PROJECTS
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "outputs" / "eda"          # git-ignored
 OUT.mkdir(parents=True, exist_ok=True)

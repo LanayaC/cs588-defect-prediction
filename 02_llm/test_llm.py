@@ -81,37 +81,62 @@ def response(tokens, alternatives):
 
 
 def test_value_probs_reads_the_answer_token_and_normalises_over_allowed_values():
-    toks = ['{"', 'high_risk_kind', '":"', 'yes', '","', 'cause_unclear', '":"', 'no', '","', 'partial_fix',
-            '":"', 'no', '","', 'evidence', '":{"', 'high_risk_kind', '":"', 'race condition', '","',
-            'cause_unclear', '":"', '","', 'partial_fix', '":"', '"}}']
-    resp, decode = response(toks, {3: [("yes", -0.2), ("no", -1.8), ("y", -5.0), ("maybe", -6.0)],
-                                   7: [("no", -0.01), ("yes", -4.6)]})
+    # fix_item v3: the three quotes come first, then the answers (change M11)
+    toks = ['{"', 'high_risk_kind_quote', '":"', 'race condition', '","', 'cause_unclear_quote', '":"', 'no', '","',
+            'partial_fix_quote', '":"', '","', 'high_risk_kind', '":"', 'yes', '","', 'cause_unclear', '":"', 'no',
+            '","', 'partial_fix', '":"', 'no', '"}']
+    resp, decode = response(toks, {14: [("yes", -0.2), ("no", -1.8), ("y", -5.0), ("maybe", -6.0)],
+                                   18: [("no", -0.01), ("yes", -4.6)]})
     schema = llm.load_prompt("fix_item")["schema"]
     row = llm.parse_response(resp, schema, decode)
     a, b, c = math.exp(-0.2), math.exp(-5.0), math.exp(-1.8)
     assert row["json_ok"] and row["high_risk_kind"] == "yes"
     assert row["high_risk_kind_p_yes"] == pytest.approx((a + b) / (a + b + c))
+    # the quote "no" of cause_unclear_quote is not mistaken for the answer
     assert row["cause_unclear_p_yes"] == pytest.approx(math.exp(-4.6) / (math.exp(-4.6) + math.exp(-0.01)))
     assert row["partial_fix"] == "no" and row["partial_fix_covered"] is False   # only "no" in its top-k
     assert row["high_risk_kind_evidence"] == "race condition"
 
 
 def test_type_probabilities_over_four_values():
-    toks = ['{"', 'type', '":"', 'fix', '","', 'workaround', '":"', 'no', '","', 'evidence', '":{"',
-            'type', '":"', 'Fix', ' bug', '","', 'workaround', '":"', '"}}']
-    resp, decode = response(toks, {3: [("fix", -0.1), ("clean", -2.5), ("behavior", -3.0), ("unc", -3.5)]})
+    toks = ['{"', 'type_quote', '":"', 'Fix', ' bug', '","', 'type', '":"', 'fix', '"}']
+    resp, decode = response(toks, {8: [("fix", -0.1), ("clean", -2.5), ("behavior", -3.0), ("unc", -3.5)]})
     row = llm.parse_response(resp, llm.load_prompt("commit_message")["schema"], decode)
     z = sum(math.exp(x) for x in (-0.1, -2.5, -3.0, -3.5))
-    assert row["type"] == "fix" and row["type_covered"]
+    assert row["type"] == "fix" and row["type_covered"] and row["type_evidence"] == "Fix bug"
     assert row["type_p_fix"] == pytest.approx(math.exp(-0.1) / z)
     assert row["type_p_cleanup"] == pytest.approx(math.exp(-2.5) / z)
 
 
 def test_truncated_json_still_gives_the_answers():
-    toks = ['{"', 'type', '":"', 'cleanup', '","', 'workaround', '":"', 'yes', '","', 'evidence', '":{"', 'type']
-    resp, decode = response(toks, {7: [("yes", -0.5), ("no", -1.0)]})
+    toks = ['{"', 'type_quote', '":"', 'tidy up', '","', 'type', '":"', 'cleanup', '"']
+    resp, decode = response(toks, {7: [("cleanup", -0.5), ("fix", -1.0)]})
     row = llm.parse_response(resp, llm.load_prompt("commit_message")["schema"], decode)
-    assert not row["json_ok"] and row["type"] == "cleanup" and row["workaround"] == "yes"
+    assert not row["json_ok"] and row["type"] == "cleanup"
+
+
+def test_draft_layout_answers_still_parse():
+    """Saved draft answers (answers first, evidence object last) are still read the same way."""
+    schema = {"properties": {"type": {"enum": ["fix", "behavior_change", "cleanup", "unclear"]},
+                             "workaround": {"enum": ["yes", "no"]}, "evidence": {"type": "object"}}}
+    toks = ['{"', 'type', '":"', 'fix', '","', 'workaround', '":"', 'no', '","', 'evidence', '":{"',
+            'type', '":"', 'Fix', ' bug', '","', 'workaround', '":"', '"}}']
+    resp, decode = response(toks, {3: [("fix", -0.1), ("clean", -2.5)], 7: [("no", -0.1), ("yes", -2.0)]})
+    row = llm.parse_response(resp, schema, decode)
+    assert row["type"] == "fix" and row["workaround"] == "no" and row["type_evidence"] == "Fix bug"
+    assert row["workaround_p_yes"] == pytest.approx(math.exp(-2.0) / (math.exp(-2.0) + math.exp(-0.1)))
+
+
+def test_report_answer_per_file():
+    base = llm.load_prompt("report_files")["schema"]
+    schema = llm.report_schema(base, 2)
+    toks = ['{"', 'clues', '":"', 'NPE in Foo', '","', 'code_bug', '":"', 'yes', '","', 'F01', '":"', 'no',
+            '","', 'F02', '":"', 'yes', '"}']
+    resp, decode = response(toks, {7: [("yes", -0.1), ("no", -2.4)], 11: [("no", -0.3), ("yes", -1.4)]})
+    row = llm.parse_response(resp, schema, decode)
+    assert row["json_ok"] and row["clues"] == "NPE in Foo" and row["F02"] == "yes"
+    assert row["code_bug_p_yes"] == pytest.approx(math.exp(-0.1) / (math.exp(-0.1) + math.exp(-2.4)))
+    assert row["F01_p_yes"] == pytest.approx(math.exp(-1.4) / (math.exp(-1.4) + math.exp(-0.3)))
 
 
 def test_config_pins_greedy_non_thinking_generation():

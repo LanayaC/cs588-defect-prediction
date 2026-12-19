@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ADDED = ["label_clean", "label_clean_checked"]
+ADDED = ["label_clean", "label_clean_checked", "label_fix_commits", "label_clean_fix_commits"]  # last two: methodology-v2
 LISTS = ("llm_fix_commits", "llm_recent_commits")
 
 

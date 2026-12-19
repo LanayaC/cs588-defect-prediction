@@ -9,9 +9,14 @@
    each answer value (from the token logprobs), the evidence quotes, and the prompt id,
    version and hash.
 
+--arm (methodology-v2): history (default; inputs/requests/answers.parquet, prompts fix_item and
+commit_message) or reports (report_inputs/report_requests/report_answers.parquet, prompt
+report_files with a schema cut to each report's candidates and max_tokens from llm_config.json
+report_arm). Both share the response cache.
+
 Usage:
-  .venv/Scripts/python.exe 02_llm/run_qwen.py --dry-run   requests, saved and missing; no model
-  python 02_llm/run_qwen.py [--limit N]                   generate missing (GPU), then parse
+  .venv/Scripts/python.exe 02_llm/run_qwen.py [--arm reports] --dry-run   requests, saved and missing; no model
+  python 02_llm/run_qwen.py [--arm reports] [--limit N]                   generate missing (GPU), then parse
 Exit code 2: responses are missing and vLLM is not available on this machine.
 """
 import datetime as dt
@@ -28,15 +33,31 @@ import llm
 BATCH = 256
 
 
+ARMS = {   # --arm: (inputs file, requests file, answers file)
+    "history": ("inputs.parquet", "requests.parquet", "answers.parquet"),
+    "reports": ("report_inputs.parquet", "report_requests.parquet", "report_answers.parquet"),
+}
+
+
+def request_overrides(cfg: dict, prompt: dict, kind: str, n_candidates=None):
+    """(schema, sampling) overrides of one request: none for the history arm; for a report, the
+    schema with its n candidate fields and the report arm's max_tokens (methodology-v2, M8)."""
+    if kind != "report":
+        return None, None
+    return llm.report_schema(prompt["schema"], int(n_candidates)), {"max_tokens": cfg["report_arm"]["max_tokens"]}
+
+
 def build_requests(cfg: dict, inputs: pd.DataFrame, tok):
     """(one row per input: input_id, kind, key, prompt id/version/sha256, n_prompt_tokens;
         {key: request})"""
     template = llm.chat_template(cfg)
     prompts = {k: llm.load_prompt(p) for k, p in llm.KIND_PROMPT.items()}
     rows, reqs = [], {}
-    for iid, kind, text in zip(inputs.input_id, inputs.kind, inputs.text):
+    n_cand = inputs.n_candidates if "n_candidates" in inputs else [None] * len(inputs)
+    for iid, kind, text, n in zip(inputs.input_id, inputs.kind, inputs.text, n_cand):
         p = prompts[kind]
-        req = llm.make_request(cfg, p, template, text)
+        schema, sampling = request_overrides(cfg, p, kind, n)
+        req = llm.make_request(cfg, p, template, text, schema=schema, sampling=sampling)
         key = llm.request_key(req)
         reqs[key] = req
         rows.append(dict(input_id=iid, kind=kind, key=key, prompt_id=p["id"], prompt_version=p["version"],
@@ -106,14 +127,14 @@ def write_manifest(run_id: str, cfg: dict, info: dict, n: int) -> None:
 def collect(rows: pd.DataFrame, inputs: pd.DataFrame, tok) -> pd.DataFrame:
     """Parse every saved response into one table (answers.parquet)."""
     text = inputs.set_index("input_id").text
-    schemas = {k: llm.load_prompt(p)["schema"] for k, p in llm.KIND_PROMPT.items()}
     out = []
     for r in rows.itertuples(index=False):
         rec = llm.load_response(r.key)
         row = {"input_id": r.input_id, "kind": r.kind, "key": r.key, "prompt_id": r.prompt_id,
                "prompt_version": r.prompt_version, "prompt_sha256": r.prompt_sha256, "run_id": rec["run_id"]}
-        row.update(llm.parse_response(rec["response"], schemas[r.kind], tok.decode))
-        for f in llm.enum_fields(schemas[r.kind]):
+        schema = rec["request"]["structured_outputs"]["json"]        # the schema this request used
+        row.update(llm.parse_response(rec["response"], schema, tok.decode))
+        for f in llm.enum_fields(schema):
             q = row.get(f"{f}_evidence")
             row[f"{f}_evidence_in_text"] = (" ".join(q.split()) in " ".join(text[r.input_id].split())) if q else None
         out.append(row)
@@ -121,12 +142,14 @@ def collect(rows: pd.DataFrame, inputs: pd.DataFrame, tok) -> pd.DataFrame:
 
 
 def main(argv):
+    arm = argv[argv.index("--arm") + 1] if "--arm" in argv else "history"
+    f_inputs, f_requests, f_answers = ARMS[arm]
     cfg = llm.load_config()
     tok = llm.load_tokenizer(cfg)
-    inputs = pd.read_parquet(llm.LLM_DATA / "inputs.parquet")
+    inputs = pd.read_parquet(llm.LLM_DATA / f_inputs)
     rows, reqs = build_requests(cfg, inputs, tok)
     rows["saved"] = [llm.response_path(k).exists() for k in rows.key]
-    rows.drop(columns="saved").to_parquet(llm.LLM_DATA / "requests.parquet", index=False)
+    rows.drop(columns="saved").to_parquet(llm.LLM_DATA / f_requests, index=False)
 
     print(f"Model {cfg['model']}@{cfg['revision'][:12]}, vLLM {cfg['vllm_version']}, "
           f"temperature {cfg['sampling']['temperature']}, max tokens {cfg['sampling']['max_tokens']}")
@@ -151,11 +174,11 @@ def main(argv):
         write_manifest(run_id, cfg, info, n)
         rows["saved"] = [llm.response_path(k).exists() for k in rows.key]
     if not rows.saved.all():
-        print(f"{int((~rows.saved).sum()):,} responses still missing; answers.parquet not written")
+        print(f"{int((~rows.saved).sum()):,} responses still missing; {f_answers} not written")
         return 2
     ans = collect(rows, inputs, tok)
-    ans.to_parquet(llm.LLM_DATA / "answers.parquet", index=False)
-    print(f"answers.parquet: {len(ans):,} rows; JSON parsed {ans.json_ok.mean():.1%}")
+    ans.to_parquet(llm.LLM_DATA / f_answers, index=False)
+    print(f"{f_answers}: {len(ans):,} rows; JSON parsed {ans.json_ok.mean():.1%}")
     return 0
 
 

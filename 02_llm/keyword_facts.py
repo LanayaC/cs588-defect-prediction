@@ -49,12 +49,37 @@ FACTS = {   # column -> (input kind, pattern(s))
 }
 
 
+# methodology-v2 (change M13): keyword version of the commit `type` answer, frozen from
+# analysis_2026-12-16/scripts/17_commit_type_vs_keywords.py (written before its results were seen).
+# First rule that matches the lower-cased message wins, in the order cleanup, fix, behavior_change;
+# else unclear. On the pilot it did about as well as the LLM's type (0-2 files either way).
+KW_TYPE = {
+    "cleanup": r"\b(refactor\w*|clean\s?up|cleanup|renam\w*|reformat\w*|format\w*|javadoc\w*|comments?|"
+               r"typo\w*|licen[cs]e\w*|headers?|unused|deprecat\w*|imports?|whitespace|checkstyle|"
+               r"generics?|@author|tidy|cosmetic|moved?|moving)\b",
+    "fix": r"\b(fix\w*|bug\w*|error\w*|crash\w*|npe|exception\w*|fail\w*|broken|wrong|incorrect|leak\w*|"
+           r"problem\w*|issue)\b",
+    "behavior_change": r"\b(add\w*|new|support\w*|implement\w*|feature\w*|allow\w*|enable\w*|introduc\w*|"
+                       r"improv\w*|option\w*|enhance\w*)\b",
+}
+TYPES = ["fix", "behavior_change", "cleanup", "unclear"]
+
+
+def kw_type(text: str) -> str:
+    msg = text.split("\n", 1)[-1].lower()            # drop the "Commit message:" line
+    for t, rx in KW_TYPE.items():
+        if re.search(rx, msg):
+            return t
+    return "unclear"
+
+
 def keyword_facts(inputs: pd.DataFrame) -> pd.DataFrame:
     clean = inputs.text.map(lambda s: FRAMES.sub("", s))
     out = inputs[["input_id", "kind"]].copy()
     for col, (kind, pats) in FACTS.items():
         hit = clean.map(lambda s: any(p.search(s) for p in pats))
         out[col] = hit.where(inputs.kind == kind).astype("boolean")
+    out["kw_type"] = inputs.text.map(kw_type).where(inputs.kind == "commit")
     return out
 
 

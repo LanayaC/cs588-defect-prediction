@@ -22,21 +22,52 @@ Output (git-ignored):
                               n_tokens_full, truncated, n_comments
   data/llm/input_map.parquet  one row per listed item: project, date, group_name, group, path,
                               file_id, kind, commit_id, linked (commit has an issue link), input_id
-Usage: .venv/Scripts/python.exe 02_llm/build_inputs.py
+Usage: .venv/Scripts/python.exe 02_llm/build_inputs.py [--pilot] [project ...]
+       (default since methodology-v2: the 12 method projects; --pilot: manifoldcf and cayenne)
 """
 import re
+import sys
 from collections import Counter
 
 import pandas as pd
 
 import llm
 from items import Texts, all_item_lists
-from dev_data import PROJECTS  # noqa: E402  (on sys.path via items)
+from dev_data import METHOD_PROJECTS, PROJECTS  # noqa: E402  (on sys.path via items)
 
 SVN_LINE = re.compile(r"(?m)^[ \t]*git-svn-id:.*(?:\n|$)")
-ISSUE_KEY = re.compile(r"\b(?:(?i:cay|connectors)-\d+"                     # own keys, any case
-                       r"|(?:CONNECTOR|CONNECOTRS)-\d+"                     # misspellings seen
-                       r"|(?:DERBY|HTTPCLIENT|SOLR|JCR)-\d+)\b")            # other Apache JIRA
+# methodology-v2 (change M11, weak point B7): the draft masked only the pilot's keys (CAY-, CONNECTORS-)
+# and four others, so on the 12 projects keys such as MATH-123 would reach the LLM and name the project.
+# Keys are now masked for every JIRA prefix in this list, plus every prefix found in the issues export
+# (the study projects' own keys). A generic [A-Z]+-\d+ pattern is NOT used: it would also mask UTF-8,
+# ORA-01754, LICENSE-2.0 and similar (test_inputs.py). The new projects' keys are matched in upper case
+# only, so "commons-math-2.0.jar" stays as it is.
+KNOWN_PREFIXES = [
+    "CONNECTOR", "CONNECOTRS", "DERBY", "HTTPCLIENT", "SOLR", "JCR",                       # draft list
+    "IVY", "MATH", "WSS", "CONFIGURATION", "VFS", "OPENNLP", "COMPRESS", "PARQUET", "GIRAPH", "JCS",
+    "NET", "SANTUARIO",                                                                    # 12 method projects
+    "BCEL", "COLLECTIONS", "IO", "GORA", "SCXML", "VALIDATOR", "DIGESTER",                 # other hand-labelled
+    "LANG", "CODEC", "BEANUTILS", "LOGGING", "DBCP", "POOL", "CLI", "JEXL", "CSV", "TEXT", "FILEUPLOAD",
+    "HADOOP", "HDFS", "MAPREDUCE", "YARN", "HIVE", "HBASE", "ZOOKEEPER", "AVRO", "THRIFT", "ARROW", "SPARK",
+    "LUCENE", "TIKA", "NUTCH", "PDFBOX", "AXIS2", "AXIOM", "WSCOMMONS", "RAMPART", "CXF", "XERCESJ",
+    "XALANJ", "XMLBEANS", "ANT", "MAVEN", "SUREFIRE", "LOG4J2", "JDK"]
+
+
+def _export_prefixes():
+    f = llm.REPO / "data" / "export" / "issues.parquet"
+    if not f.exists():
+        return set()
+    ext = pd.read_parquet(f, columns=["external_id"]).external_id.dropna().astype(str)
+    return set(ext.str.extract(r"^([A-Z][A-Z0-9]+)-\d+$")[0].dropna())
+
+
+def key_pattern(extra=()) -> re.Pattern:
+    prefixes = sorted(set(KNOWN_PREFIXES) | set(extra), key=lambda s: (-len(s), s))
+    return re.compile(r"\b(?:(?i:cay|connectors)-\d+"                 # pilot keys, any case (draft rule)
+                      r"|(?:" + "|".join(map(re.escape, prefixes)) + r")-\d+)\b")
+
+
+ISSUE_KEY = key_pattern(_export_prefixes())
 CUT_MARK = "\n[... cut at the length limit]"
 
 
@@ -87,7 +118,9 @@ def main():
     tok = llm.load_tokenizer(cfg)
     cap = cfg["input_cap_tokens"]
     T = Texts()
-    items = pd.concat([all_item_lists(p) for p in PROJECTS], ignore_index=True)
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    projects = names or (PROJECTS if "--pilot" in sys.argv else METHOD_PROJECTS)
+    items = pd.concat([all_item_lists(p) for p in projects], ignore_index=True)
     items["linked"] = [T.commit_item(c)[1] if k == "commit" else True
                        for k, c in zip(items.kind, items.commit_id)]
 

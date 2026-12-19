@@ -1,18 +1,9 @@
 {
   "type": "object",
   "properties": {
-    "type": {"type": "string", "enum": ["fix", "behavior_change", "cleanup", "unclear"]},
-    "workaround": {"type": "string", "enum": ["yes", "no"]},
-    "evidence": {
-      "type": "object",
-      "properties": {
-        "type": {"type": "string"},
-        "workaround": {"type": "string"}
-      },
-      "required": ["type", "workaround"],
-      "additionalProperties": false
-    }
+    "type_quote": {"type": "string"},
+    "type": {"type": "string", "enum": ["fix", "behavior_change", "cleanup", "unclear"]}
   },
-  "required": ["type", "workaround", "evidence"],
+  "required": ["type_quote", "type"],
   "additionalProperties": false
 }

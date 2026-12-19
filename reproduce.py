@@ -1,6 +1,6 @@
 """Run every stage of the study in order. See "How to reproduce" in README.md.
 
-  python reproduce.py                   all stages from the data zip (env ... llm-run)
+  python reproduce.py                   all stages from the data zip (env ... final-test; see PLAN.md)
   python reproduce.py --from-dump       start from the SmartSHARK dump (MongoDB 4.4; hours, ~65 GB)
   python reproduce.py --list            list the stages
   python reproduce.py --only tests      one stage
@@ -23,7 +23,7 @@ DUMP = REPO / "data" / "raw" / "smartshark_2_2_small.agz"
 DUMP_MD5 = "3603ff0ad49ce74517c149c3f6dffcaa"
 PLATFORM_ONLY = {"pywinpty"}          # in the lock (Windows) but not installable elsewhere
 TESTS = ["test_repro.py", "01_data/eda/test_eda.py", "02_llm/test_items.py", "02_llm/test_inputs.py",
-         "02_llm/test_llm.py", "04_eval/test_metrics.py"]
+         "02_llm/test_llm.py", "02_llm/test_reports.py", "04_eval/test_metrics.py", "04_eval/test_study.py"]
 
 
 def py(script, *args):
@@ -100,11 +100,34 @@ STAGES = {
              py("01_data/eda/07_check_snapshots.py")]),
     "base-model": ("LightGBM base model, trained on the oldest dates", [py("03_models/base_model.py")]),
     "eval-base": ("base model on the middle dates: recall@20% LOC and AP", [py("04_eval/evaluate_base.py")]),
+    # ---- methodology-v2 (IMPLEMENTED_METHODOLOGY.md, PLAN.md): the 12 method projects, label_clean
+    "project-checks": ("Phase 1: per-project checks of the 12 method projects (dev dates)",
+                       [py("01_data/checks/project_checks.py")]),
+    "select-base": ("Phase 3: base model and ranking on the dev dates (M4, M6, M7)", [py("04_eval/select_base.py")]),
+    "power": ("Phase 2: smallest difference the test can detect -> win rule (M5)", [py("04_eval/power.py")]),
     "keyword-counts": ("keyword frequency of the candidate labels (oldest + middle dates)",
                        [py("02_llm/keyword_counts.py")]),
     "llm-inputs": ("deduplicated LLM inputs, every date, masked and capped", [py("02_llm/build_inputs.py")]),
     "keyword-facts": ("keyword versions of the six facts", [py("02_llm/keyword_facts.py")]),
     "llm-run": ("Qwen answers via the response cache (GPU for missing responses)", [py("02_llm/run_qwen.py")]),
+    "history-facts": ("history-text facts per file and date: shares and any (M9, M10)",
+                      [py("02_llm/history_facts.py")]),
+    "open-reports": ("bug reports open on each date, from issue change events (M8, B9)",
+                     [py("02_llm/open_reports.py")]),
+    "report-coverage": ("GO/NO-GO: share of dev positives fixed for an already-open report (M8)",
+                        [py("02_llm/checks/open_report_coverage.py", "--coverage")]),
+    "report-inputs": ("candidate files and LLM inputs per open report; non-LLM facts; candidate recall (M8)",
+                      [py("02_llm/report_inputs.py"), py("02_llm/report_facts.py"),
+                       py("02_llm/checks/open_report_coverage.py", "--candidates")]),
+    "report-run": ("Qwen on the report inputs via the response cache (GPU for missing responses)",
+                   [py("02_llm/run_qwen.py", "--arm", "reports"), py("02_llm/report_facts.py"),
+                    py("02_llm/checks/open_report_coverage.py", "--quality")]),
+    "arm-history": ("Phase 5: history-text arm against its controls (M9, M12, M13)",
+                    [py("04_eval/arm_controls.py", "--arm", "history")]),
+    "arm-reports": ("Phase 5: open-report arm against its controls (M8, M12, M13)",
+                    [py("04_eval/arm_controls.py", "--arm", "reports")]),
+    "final-test": ("Phase 7: the test, once; refuses unless PROTOCOL.md is frozen and committed",
+                   [py("04_eval/evaluate_final.py")]),
 }
 
 
@@ -119,9 +142,9 @@ def run(name, desc, steps):
         r = subprocess.run(s, cwd=REPO)
         if r.returncode:
             print(f"\nStage {name} failed (exit {r.returncode}).")
-            if name == "llm-run" and r.returncode == 2:
-                print("Expected until the LLM responses exist: run llm-run on the GPU machine "
-                      "(02_llm/LLM_RUN.md).")
+            if name in ("llm-run", "report-run") and r.returncode == 2:
+                print("Expected until the LLM responses exist: run this stage on the GPU machine "
+                      "(02_llm/LLM_RUN.md, PLAN.md).")
             sys.exit(r.returncode)
     print(f"--- {name} done in {time.time() - t:.0f} s", flush=True)
 

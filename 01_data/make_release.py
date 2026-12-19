@@ -28,7 +28,8 @@ REL = ROOT / "release_hand_labelled"
 ZIP = ROOT / "release_hand_labelled.zip"
 DOCS = ["README.md", "DATA_SUMMARY.md", "DATA_RULES.md", "DATA_COLUMNS.md", "KNOWN_LIMITS.md", "example.py"]
 LABELS = ["label", "label_clean", "label_clean_checked"]
-LISTS = ["llm_fix_commits", "llm_recent_commits"]
+LISTS = ["llm_fix_commits", "llm_recent_commits", "label_fix_commits", "label_clean_fix_commits"]
+# (the last two since methodology-v2; older snapshot files do not have them)
 P21 = ["ant-ivy", "commons-math", "wss4j", "commons-vfs", "commons-configuration", "opennlp", "santuario-java",
        "commons-compress", "commons-net", "commons-jcs", "giraph", "parquet-mr", "commons-collections",
        "commons-bcel", "commons-io", "gora", "commons-scxml", "commons-validator", "commons-digester",
@@ -46,7 +47,7 @@ def write_sums(folder, files):
 
 def to_csv(df, path):
     out = df.copy()
-    for c in LISTS:
+    for c in [c for c in LISTS if c in out]:
         out[c] = out[c].apply(lambda v: json.dumps(list(v)))
     out.to_csv(path, index=False, lineterminator="\n", date_format="%Y-%m-%dT%H:%M:%S")
 
@@ -54,7 +55,7 @@ def to_csv(df, path):
 def read_csv(path):
     df = pd.read_csv(path, dtype={"file_id": str, "group": str, "blob": str, "snapshot_commit": str},
                      parse_dates=["date", "first_commit"], keep_default_na=False, na_values=[""])
-    for c in LISTS:
+    for c in [c for c in LISTS if c in df]:
         df[c] = df[c].apply(json.loads)
     return df
 
@@ -74,7 +75,7 @@ def problems(df, name):
                 out.append(f"{name}: {int((~na[newest]).sum())} `{c}` values on newest dates (should be empty)")
         elif na.any():
             out.append(f"{name}: {int(na.sum())} missing `{c}`")
-    flat = df.assign(**{c: df[c].apply(tuple) for c in LISTS})
+    flat = df.assign(**{c: df[c].apply(tuple) for c in LISTS if c in df})
     for what, d in [("full rows", flat.duplicated()), ("(date, path)", df.duplicated(["date", "path"])),
                     ("(date, file_id)", df.duplicated(["date", "file_id"]))]:
         if d.any():

@@ -7,10 +7,17 @@ Tables (one file per table, all projects stacked, column `project`):
   files         file_id, path
   issues        type (+ verified type), title, desc, dates, status, resolution
   comments      issue comments with timestamps
-  issue_events  title/desc edits with old and new value (to rebuild text as of a date)
+  issue_events  title/desc edits with old and new value (to rebuild text as of a date), and
+                (methodology-v2, change M8 / weak point B9) status, resolution and type changes, so
+                02_llm/open_reports.py can tell which bug reports were open on a date. The final
+                status in `issues` is today's, which would leak the future.
 
-Usage: .venv/Scripts/python.exe 01_data/export_tables.py [--csv]
-Output: data/export/<table>.parquet (+ .csv), git-ignored.
+SmartSHARK keeps the changed field's name in event.status. The names exported are EVENT_FIELDS;
+event_fields.csv lists every name found per project with its count, so a missing alias shows up.
+
+Usage: .venv/Scripts/python.exe 01_data/export_tables.py [--csv] [project ...]
+       (default: every study project, common.STUDY_PROJECTS: the 12 method projects and the pilot)
+Output: data/export/<table>.parquet (+ .csv), data/export/event_fields.csv; git-ignored.
 """
 import sys
 from pathlib import Path
@@ -18,11 +25,13 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent / "eda"))
-from common import PROJECTS, REPO, db  # noqa: E402
+from common import REPO, STUDY_PROJECTS, db  # noqa: E402
 from build_snapshots import MAIN_BRANCH, git, repo_path  # noqa: E402
 
 EXPORT = REPO / "data" / "export"
 EXPORT.mkdir(parents=True, exist_ok=True)
+# text edits (as before) + state changes; Jira's own names are listed too in case SmartSHARK kept them
+EVENT_FIELDS = ["desc", "title", "status", "resolution", "issue_type", "issuetype", "type", "priority"]
 
 
 def oid(x):
@@ -76,16 +85,26 @@ def export_project(p):
     events = pd.DataFrame([{
         "project": p, "issue_id": str(e["issue_id"]), "created_at": e.get("created_at"),
         "field": e.get("status"), "old_value": e.get("old_value"), "new_value": e.get("new_value"),
-    } for e in D.event.find({"issue_id": {"$in": obj_ids}, "status": {"$in": ["desc", "title"]}})])
+    } for e in D.event.find({"issue_id": {"$in": obj_ids}, "status": {"$in": EVENT_FIELDS}})])
+    for c in ("old_value", "new_value"):            # status/type values may be ids or dicts: keep text
+        events[c] = events[c].map(lambda v: v if v is None or isinstance(v, str) else str(v))
+    found = pd.DataFrame([{"project": p, "field": r["_id"], "events": r["n"]} for r in D.event.aggregate([
+        {"$match": {"issue_id": {"$in": obj_ids}}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])])
     return dict(commits=commits, file_actions=file_actions, files=files, issues=issues,
-                comments=comments, issue_events=events)
+                comments=comments, issue_events=events, event_fields=found)
 
 
 def main():
     tables = {}
-    for p in PROJECTS:
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    for p in names or STUDY_PROJECTS:
         for name, df in export_project(p).items():
             tables.setdefault(name, []).append(df)
+    found = pd.concat(tables.pop("event_fields"), ignore_index=True)
+    found.sort_values(["project", "events"], ascending=[True, False]).to_csv(EXPORT / "event_fields.csv", index=False)
+    for f in ("status", "resolution"):
+        if f not in set(found.field):
+            print(f"WARNING: no '{f}' events found: check event_fields.csv and EVENT_FIELDS")
     for name, parts in tables.items():
         df = pd.concat(parts, ignore_index=True)
         df.to_parquet(EXPORT / f"{name}.parquet", index=False)

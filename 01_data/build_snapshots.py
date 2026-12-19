@@ -30,7 +30,13 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
   label_clean_checked = False when label = 1, label_clean = 0 and at least one of those fixes
   has no hand-validated line labels for that file (so the 0 is unchecked); True otherwise.
 
-Usage: .venv/Scripts/python.exe 01_data/build_snapshots.py [project ...]
+- label_fix_commits / label_clean_fix_commits (methodology-v2, change M3): the fix commits behind
+  each positive (empty lists for negatives and on the newest dates), for commit-level intervals.
+- --open-test (methodology-v2, Phase 7 only; refused unless PROTOCOL.md is frozen): also labels the
+  newest 3 dates and writes them to data/processed/test_labels_<project>.parquet. The snapshot
+  file's newest labels stay empty either way.
+
+Usage: .venv/Scripts/python.exe 01_data/build_snapshots.py [--open-test] [project ...]
        (set SMARTSHARK_MONGO_PORT=27018 to read the 4.4 restore; default 27017)
 Output: data/processed/snapshots_<project>.parquet (git-ignored)
         data/processed/build_log_<project>.json and build_log_<project>_dates.csv: every count
@@ -446,19 +452,39 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, generated, chain, 
         snap["label"] = pd.array([int(x) for x in lab], dtype="Int8")
         snap["label_clean"] = pd.array([int(x) for x in cln], dtype="Int8")
         snap["label_clean_checked"] = pd.array(chk, dtype="boolean")
+        # methodology-v2 (change M3): the fix commits behind each positive, so intervals can resample
+        # fix commits instead of files (one commit that fixes 13 files is one piece of evidence)
+        by_file = {f: set(map(str, g)) for f, g in win.groupby("file_id").commit_id}
+        by_file_clean = {f: set(map(str, g)) for f, g in win[win.line_label == "bugfix"].groupby("file_id").commit_id}
+        snap["label_fix_commits"] = [sorted(set().union(*(by_file.get(i, set()) for i in c))) for c in chains]
+        snap["label_clean_fix_commits"] = [sorted(set().union(*(by_file_clean.get(i, set()) for i in c)))
+                                           for c in chains]
         stats.update(label_positives=sum(lab), label_clean_positives=sum(cln),
                      label_clean_unchecked=sum(not x for x in chk))
     else:
         snap["label"] = pd.array([pd.NA] * len(snap), dtype="Int8")   # final test: closed
         snap["label_clean"] = pd.array([pd.NA] * len(snap), dtype="Int8")
         snap["label_clean_checked"] = pd.array([pd.NA] * len(snap), dtype="boolean")
+        snap["label_fix_commits"] = [[] for _ in range(len(snap))]
+        snap["label_clean_fix_commits"] = [[] for _ in range(len(snap))]
     snap["snapshot_commit"] = head
     stats.update(files_kept=len(snap), lizard_failed=int(snap.lizard_failed.sum()), snapshot_commit=head)
     snap.attrs["stats"] = stats
     return snap
 
 
-def build(project):
+TEST_LABEL_COLUMNS = ["project", "date", "path", "file_id", "label", "label_clean", "label_clean_checked",
+                      "label_fix_commits", "label_clean_fix_commits"]
+
+
+def build(project, open_test=False):
+    """open_test (methodology-v2, Phase 7 only): also compute the labels of the newest 3 dates and
+    write them to data/processed/test_labels_<project>.parquet. The snapshot file keeps them empty.
+    Refused unless PROTOCOL.md is frozen."""
+    if open_test:
+        sys.path.insert(0, str(REPO))
+        import protocol
+        protocol.assert_frozen("build_snapshots.py --open-test")
     commits, fa, files, log = load(project)
     dup_paths = files.path.duplicated().sum()
     log.update(duplicate_paths=int(dup_paths),
@@ -485,11 +511,22 @@ def build(project):
                                                 "b": {"$max": "$committer_date"}}}]))[0]
     groups = split_dates(prediction_dates(span["a"], span["b"]))
 
-    cache, generated, parts, per_date = {}, {}, [], []
+    cache, generated, parts, per_date, test_parts = {}, {}, [], [], []
     for grp in ("oldest", "middle", "newest"):
         for d in groups[grp]:
             s = snapshot(project, d, fa_join, path_to_file, edges, cache, generated, chain,
-                         with_label=(grp != "newest"))
+                         with_label=(grp != "newest") or open_test)
+            if grp == "newest" and open_test:
+                # keep the test labels apart, and the snapshot's newest labels empty as before
+                t = s.assign(project=project, date=pd.Timestamp(d))
+                test_parts.append(t[TEST_LABEL_COLUMNS].copy())
+                for c in ("label", "label_clean"):
+                    s[c] = pd.array([pd.NA] * len(s), dtype="Int8")
+                s["label_clean_checked"] = pd.array([pd.NA] * len(s), dtype="boolean")
+                s["label_fix_commits"] = [[] for _ in range(len(s))]
+                s["label_clean_fix_commits"] = [[] for _ in range(len(s))]
+                for k in ("label_positives", "label_clean_positives", "label_clean_unchecked"):
+                    s.attrs["stats"].pop(k, None)
             per_date.append({"date": str(pd.Timestamp(d).date()), "group_name": grp, **s.attrs["stats"]})
             s.insert(0, "group_name", grp)
             s.insert(0, "date", pd.Timestamp(d))
@@ -501,6 +538,12 @@ def build(project):
     out = pd.concat(parts, ignore_index=True)
     out["file_id"] = out.file_id.astype(str)
     out["group"] = out.group.astype(str)
+    if open_test:
+        t = pd.concat(test_parts, ignore_index=True)
+        t["file_id"] = t.file_id.astype(str)
+        t.to_parquet(PROCESSED / f"test_labels_{project}.parquet", index=False)
+        print(f"{project}: test labels written for {t.date.nunique()} newest dates "
+              f"(label {int(t.label.sum())}, label_clean {int(t.label_clean.sum())} positives)")
     out.to_parquet(PROCESSED / f"snapshots_{project}.parquet", index=False)
     print(f"{project}: {len(out)} rows, duplicate paths in file collection: {dup_paths}")
 
@@ -516,5 +559,7 @@ def build(project):
 
 
 if __name__ == "__main__":
-    for p in sys.argv[1:] or PROJECTS:
-        build(p)
+    # usage: build_snapshots.py [--open-test] [project ...]   (--open-test: Phase 7 only, PROTOCOL.md frozen)
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
+    for p in names or PROJECTS:
+        build(p, open_test="--open-test" in sys.argv)
