@@ -165,7 +165,13 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - **LightGBM against logistic regression:** with the same ranking, the report's LightGBM is ahead on all three rankings pooled, and with per line on 8 of the 12 projects. None of these differences is clear.
   - **A simple ranking does best:** past fixes, 0.314 with 23 files per date, is ahead of every learned pair pooled (+0.056 against the report's setup, −0.006 to +0.118). On 8 of the 12 projects the best simple ranking beats the best learned pair.
   - **The Phase 3 rule picks logistic regression + per line again:** 10 of the 12 pairs are "as good as the best", so the simplicity order decides. The choice is 0.056 below the best (−0.126 to +0.014), reads 126 files per date against 19 for small + Equation 1, and beats none of the 7 simple rankings with an interval above 0, not even random (0.197). The group should settle the base model before freezing PROTOCOL.md.
-  - **Shared models:** each learner fit once per project on all its dev dates (what the final test would use), saved as LightGBM text files and logistic-regression JSON with a manifest per project, a README and a zip, in `outputs/base_models/` (git-ignored). `select_base.py`'s choice file is not changed by this run.
+  - **Shared models:** each learner fit once per project on all its dev dates (what the final test would use), saved as LightGBM text files and logistic-regression JSON with a manifest per project, a README, in `release_2026-12-19/base_models/` (committed on purpose; a zip is also written to `outputs/base_models/`). `select_base.py`'s choice file is not changed by this run.
+- **One model for all 12 projects (2026-12-19; dev dates, `label_clean`; `04_eval/pooled_training.py`):** the same learners, rankings, dates and tie-breaks, but the model of date d is trained on the dev rows of all 12 projects dated before d (up to 66,485 rows and 1,780 positives) instead of the project's own rows.
+  - **LightGBM does not change:** every interval includes 0 (the report's setup 0.255 → 0.252).
+  - **Logistic regression + per line gains:** 0.231 → 0.297, +0.066 (+0.012 to +0.120), Wilcoxon p 0.007; better on 10 of the 12 projects. This is 1 of 12 comparisons, so one interval above 0 could be chance.
+  - **A project unlike the others can lose:** giraph, the largest, falls from 0.521 to 0.125 with the report's setup.
+  - Not adopted: it is a check. Using it in the study is a group decision and a deviation (PLAN.md, "Still to do").
+- **Why the best model changes from project to project:** mostly noise. A project-date has 4 to 15 positives, and the best of the 12 pairs on one half of a project's dates is the best on the other half only 17% of the time (chance 8%; `release_2026-12-19/analysis/winner_stability.txt`).
 
 ### M7. Ranking: score per line, with Equation 1 still reported
 - **Before:** Equation 1, score / (1 + size percentile). Its order is almost the plain score order (rank correlation 0.99), so a few huge files use up the budget (C2).
@@ -262,6 +268,7 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 - **Prompt versions:** `fix_item` v3, `commit_message` v2, `report_files` v1, each with its SHA-256 in `versions.json`. The old versions are listed in its history.
 - **Code:** `02_llm/build_inputs.py` (`KNOWN_PREFIXES`, `key_pattern`), `02_llm/prompts/`, `02_llm/llm.py`.
 - **Not done:** the hand check of a new sample before the full run (kappa ≥ 0.6). It needs two people (PLAN.md, Phase 4b).
+- **Not masked (found 2026-12-19):** git commit hashes, SVN revision numbers, URLs, `#` references and e-mail addresses. They reached the LLM in 462 of 4,851 commons-math and wss4j inputs (9.5%; 396 of the 516 past-fix inputs) and 581 of 4,341 pilot inputs (13.4%), mostly in bug-report comments. The group decided not to re-run: it is reported as a threat to validity, and the remaining projects keep the same masking.
 
 ### M12. Re-scoring: one model, no swap rules
 - **Before:** one re-scoring model per kind of history, and a raw, quantile or ratio rule to swap re-scores into the base ranking.
@@ -388,7 +395,7 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 - **Whole suite (2026-12-19):** 128 tests; 126 pass. The two failures are expected on this machine: the Python-version check (the venv uses 3.14), and the checksum list, because the two hand-labelled release snapshots (commons-math, wss4j) were copied into `data/processed/` for a dev run and are not in the pinned list.
 - **End-to-end runs on the pilot data** (dev dates; the test runner with the freeze guard bypassed in a scratch script and made-up settings, nothing committed): `select_base.py`, `power.py`, `project_checks.py`, `history_facts.py`, `arm_controls.py --arm history`, `budget.py` and `evaluate_final.py`. On 2026-12-19 the history arm was rerun with the new prompts through `run_openrouter.py` (4,341 inputs, $0.23, no failures, every answer valid JSON with the evidence first).
 - **On commons-math and wss4j (release of 2026-12-17, `label_clean`, dev dates):** `select_base.py` and `power.py`; then, with the text export of 2026-12-19, `build_inputs.py`, `keyword_facts.py`, `run_openrouter.py` (4,851 inputs, $0.23, no failures, every answer valid JSON with the evidence first), `history_facts.py`, `arm_controls.py --arm history` and `budget.py`. Results are under M9 and M14. The release has no fix-commit columns, so every interval of these runs is file-level; the printed headers now say which level was used.
-- **On the 12 method projects (release of 2026-12-17, `label_clean`, dev dates):** `base_models.py` (results under M6).
+- **On the 12 method projects (release of 2026-12-17, `label_clean`, dev dates):** `base_models.py` and `pooled_training.py` (results under M6). Every table of 2026-12-19 is in `release_2026-12-19/`.
 - **Not yet run on real data:** the history arm on the other 10 projects. PLAN.md lists the order.
 - **Never run, by decision:** the report arm (M8). Its scripts were only unit-tested; the one number from real data is the pilot upper bound under M8.
 
@@ -399,7 +406,7 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 - `01_data/checks/`: `line_label_coverage.py`, `project_checks.py`;
 - `02_llm/`: `history_facts.py`, `open_reports.py`, `report_candidates.py`, `report_inputs.py`, `report_facts.py`, `checks/open_report_coverage.py`, `prompts/report_files.txt`, `prompts/report_files.schema.json`, `test_reports.py`, `run_openrouter.py` and `llm_config_openrouter.json` (hosted backend);
 - `03_models/learners.py`, `model_io.py`;
-- `04_eval/`: `harness.py`, `stats.py`, `baselines.py`, `study.py`, `select_base.py`, `base_models.py`, `power.py`, `arm_controls.py`, `budget.py`, `evaluate_final.py`, `test_study.py`.
+- `04_eval/`: `harness.py`, `stats.py`, `baselines.py`, `study.py`, `select_base.py`, `base_models.py`, `pooled_training.py`, `power.py`, `arm_controls.py`, `budget.py`, `evaluate_final.py`, `test_study.py`.
 
 **Changed:**
 - `01_data/`: `build_snapshots.py` (fix-commit columns, `--open-test`), `export_tables.py` (status, resolution and type events), `eda/common.py` (project lists), `make_release.py`, `checks/check_rebuild_vs_existing.py` (the new columns);

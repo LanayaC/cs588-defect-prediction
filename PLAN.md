@@ -12,6 +12,36 @@ This is the run book for the group and for the coding agents working for them. I
 - **Budget curves replace the selector** (Phase 6, M14): the LLM's answers are used for 5, 10, 20, 50 and 100% of the files, picked by the base score or at random. Nothing learned picks the files.
 - **Primary comparison:** `history:llm` (the 100% budget) against `base`, with the controls.
 
+## Status on 2026-12-19, and what still needs to be done
+
+**Done** (development dates only; every table is in [release_2026-12-19/](release_2026-12-19/README.md)):
+- **Code** for this version: the history arm, its controls, the budget curves, the hosted LLM backend, base models
+  saved per project, and one model for all projects as a check (branch `methodology-v2`).
+- **Pilot** (manifoldcf, cayenne; old `label`): Phases 3, 2, 5 and 6, with hosted Qwen3.5-9B answers. History arm:
+  FAIL (`llm` 0.394 against `base` 0.386).
+- **commons-math and wss4j** (`label_clean`): Phases 3, 2, 4b (LLM run, without the hand check), 5 and 6. History
+  arm: FAIL (`llm` 0.373 against `base` 0.307, interval −0.034 to +0.185; no shuffle reaches `llm`). Budget
+  curves: top ahead of random at every budget, no interval above 0.
+- **The 12 method projects:** the Phase 3 table per project and pooled; the four base models of every project,
+  trained on its dev dates (`release_2026-12-19/base_models/`); one model for all 12 projects against one model
+  per project. Nothing beats the report's setup clearly; past fixes (0.314) is ahead of every learned pair; with
+  one model for all projects, logistic regression + per line gains +0.066 (+0.012 to +0.120).
+
+**Still to do, in this order:**
+
+| # | What | Who, where | Notes |
+|---|---|---|---|
+| 1 | Decision 1: stack traces in the fix items | group | Phase 0. If they are "code", `build_inputs.py` must strip them before step 6. |
+| 2 | Rebuild the snapshots with the fix-commit columns | Mongo machine, Phase 1 | The 2026-12-17 release has no `label_fix_commits` / `label_clean_fix_commits`, so every interval so far is file-level (`grouped_by_commits` False). The rule below needs commit-level intervals before the test. If the rebuild cannot be done in time, keep file-level intervals and report it as a threat. |
+| 3 | Choose the base model and ranking | group, after `select_base.py` on the 12 projects (CPU, Phase 3) | On the 12 projects the rule picks logistic regression + per line (0.231), which beats no simple ranking. Options with their dev numbers: the rule's choice; the report's setup, draft + Equation 1 (0.255, nothing beats it clearly); logistic regression + per line trained on all 12 projects at once (0.297). The last one is a deviation, and `arm_controls.py`, `budget.py` and `evaluate_final.py` would need to pass `train_df` to `harness.evaluate` (not done). Write `base_learner` and `ranking` into PROTOCOL.md. |
+| 4 | Power on the 12 projects | CPU, Phase 2 | After #3. Write `win_rule_recall` into PROTOCOL.md. So far only the pilot (0.10) and commons-math + wss4j (0.12) exist. |
+| 5 | Hand check of the new prompts' answers | two people, Phase 4b step 2 | Not done; kappa ≥ 0.6. Record it in PROTOCOL.md (M11 row). |
+| 6 | LLM run on the other 10 projects | any machine with internet, Phase 4b step 3 (hosted) | `build_inputs.py` for all 12 projects (the commons-math and wss4j answers come from the cache), then `run_openrouter.py`; about $1–2. Keep today's masking: identifiers that are not masked (commit hashes, revisions, URLs, e-mail addresses) are reported, not fixed (group decision, 2026-12-19). Zip `data/llm/` to the Drive. |
+| 7 | History arm and budget curves on the 12 projects | CPU, Phases 5 and 6 | `arm_controls.py --arm history`, `budget.py`. |
+| 8 | Fill and freeze PROTOCOL.md, commit it, run the test once | group; Mongo machine + CPU, Phase 7 | Nothing reads the test before this. |
+| 9 | Write-up | everyone, Phase 8 | Including the items added on 2026-12-19 (base-model variability, one model for all projects, unmasked identifiers). |
+| 10 | Push `methodology-v2` and merge the pull request into `main` | | |
+
 ## 0. Rules for every person and agent
 
 1. **The test stays closed until PROTOCOL.md is frozen.**
@@ -19,7 +49,7 @@ This is the run book for the group and for the coding agents working for them. I
    - Do not run `build_snapshots.py --open-test` or `04_eval/evaluate_final.py` before the freeze.
    - Do not edit, monkeypatch or bypass `protocol.assert_frozen`.
    - If a step seems to need test labels, stop and ask the group.
-2. **Never commit data.** `data/` and `outputs/` are git-ignored; share them as dated zips on the team Drive. Commit code and documents only.
+2. **Never commit data.** `data/` and `outputs/` are git-ignored; share them as dated zips on the team Drive. Commit code and documents only. The only exceptions are the dated release folders `release_2026-12-15/` and `release_2026-12-19/` (models and result tables, no LLM text), force-added on purpose; each README says so.
 3. **A failed go/no-go is a result, not a bug.** Do not lower a threshold, change a prompt or swap a model to make a check pass. Report the numbers to the group. Any change after a result is known goes into `deviations_from_draft.md` with its date.
 4. **Prompts are versioned.** An edited prompt is refused until it gets a new version in `02_llm/prompts/versions.json`. A new version means new LLM responses.
 5. **Use the project interpreter:** `.venv/Scripts/python.exe` on Windows, `.venv/bin/python` elsewhere. Python 3.13.1 (`.python-version`); the `env` stage checks it.
@@ -352,7 +382,7 @@ The facts per file and date (`data/llm/history_facts.parquet`):
 ## Phase 8. Write-up: what goes into the report
 
 1. **Data:** the 12 projects and the pilot; the Phase 1 tables (dates, files, positives, clumps, identical rows, line-label coverage).
-2. **Base model (dev):** the Phase-3 table: 4 learners × 3 rankings + 7 simple rankings, recall@20% with files read, the choice and the step 4 check. This is the M6 + M7 effect: draft/eq1 against the choice.
+2. **Base model (dev):** the Phase-3 table: 4 learners × 3 rankings + 7 simple rankings, recall@20% with files read, the choice and the step 4 check. This is the M6 + M7 effect: draft/eq1 against the choice. Also: the per-project tables and why the best model changes from project to project (4–15 positives per date; the split-half check), and one model for all 12 projects against one per project (`release_2026-12-19/README.md`, sections 1 and 2).
 3. **Power:** the power curve and the win rule.
 4. **History arm:** the hand-check kappa, the LLM backend used, the Phase 5 table, the within-count AUC, and the verdict. If it fails, it is reported as a negative result with the reason (files of one commit share their text, D1).
 5. **Budget curves (dev):** the Phase 6 curve (top and random against the budget, with `base`, `counts` and `llm` as horizontal references), top − random with intervals, and the LLM items read at each budget.
@@ -370,6 +400,9 @@ The facts per file and date (`data/llm/history_facts.parquet`):
    - the input cap (6,000 tokens per history input);
    - if the hosted backend was used: another model than the pinned one, served without a seed;
    - the open-report arm (M8) was designed but not run, for time: say so, and name it as future work;
+   - identifiers that were not masked: git commit hashes, SVN revision numbers, URLs, `#` references and e-mail addresses reached the LLM in 9.5% of the commons-math and wss4j inputs and 13.4% of the pilot inputs (mostly in bug-report comments); the e-mail addresses (public Apache text) went to the hosted API;
+   - few positives per project-date (4–15): per-project results are noisy, and only pooled results are claimed;
+   - file-level intervals, if the snapshots were not rebuilt with the fix-commit columns;
    - drift;
    - SmartSHARK link errors;
    - the pilot test was opened early.

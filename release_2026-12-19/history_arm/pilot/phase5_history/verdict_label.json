@@ -1,0 +1,22 @@
+{
+ "arm": "history",
+ "label": "label",
+ "learner": "logreg",
+ "ranking": "per_line",
+ "projects": [
+  "manifoldcf",
+  "cayenne"
+ ],
+ "llm_recall_20": 0.3942969769693908,
+ "beats": {
+  "base": false,
+  "counts": false,
+  "random3": false,
+  "nonllm": false,
+  "changes_12m_per_line": false
+ },
+ "rounded_still_beats_counts": false,
+ "share_of_shuffles_at_least_llm": 0.1,
+ "shuffles": 40,
+ "pass": false
+}

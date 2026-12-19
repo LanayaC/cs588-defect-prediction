@@ -1,0 +1,22 @@
+{
+ "arm": "history",
+ "label": "label_clean",
+ "learner": "logreg",
+ "ranking": "per_line",
+ "projects": [
+  "commons-math",
+  "wss4j"
+ ],
+ "llm_recall_20": 0.3733097422870636,
+ "beats": {
+  "base": false,
+  "counts": false,
+  "random3": true,
+  "nonllm": false,
+  "past_fixes_per_line": false
+ },
+ "rounded_still_beats_counts": false,
+ "share_of_shuffles_at_least_llm": 0.0,
+ "shuffles": 40,
+ "pass": false
+}

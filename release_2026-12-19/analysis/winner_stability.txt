@@ -1,0 +1,37 @@
+1. Positives per date and noise of a project's mean recall at 20% (binomial approximation):
+                       dates  pos_per_date  files_per_date  se_of_mean_recall  best_minus_median_pair
+project                                                                                              
+commons-configuration      9         3.889         210.111              0.063                   0.198
+commons-net               10         4.300         174.600              0.070                   0.053
+commons-vfs               10         4.600         241.000              0.051                   0.183
+santuario-java            11         5.727         391.727              0.053                   0.063
+giraph                     4         5.750         990.250              0.085                   0.396
+ant-ivy                    8         6.500         465.750              0.072                   0.224
+commons-jcs               10         6.700         307.600              0.070                   0.207
+commons-compress           9         9.000         138.444              0.050                   0.123
+parquet-mr                 2        11.000         415.000              0.105                   0.216
+wss4j                      9        13.111         413.333              0.048                   0.079
+opennlp                    5        14.200         582.000              0.087                   0.162
+commons-math               9        14.778         778.111              0.051                   0.111
+
+2. Split-half check, 200 random halves (projects with >= 4 dates; 12 pairs; chance of the same best 0.08):
+                      same_best           rank_of_best_on_other_half           spearman          
+metric                     popt recall_20                       popt recall_20     popt recall_20
+project                                                                                          
+ant-ivy                    0.00      0.38                       6.98      3.33    -0.01     -0.01
+commons-compress           0.48      0.30                       3.82      3.30     0.20      0.15
+commons-configuration      0.28      0.06                       5.11      5.94     0.23      0.11
+commons-jcs                0.08      0.00                       4.56      5.33     0.32      0.48
+commons-math               0.05      0.54                       2.61      3.08     0.71      0.47
+commons-net                0.14      0.00                       5.13      6.98     0.50      0.26
+commons-vfs                0.00      0.14                       8.68      5.11    -0.12     -0.03
+giraph                     0.30      0.00                       4.09      4.38     0.32      0.31
+opennlp                    0.30      0.34                       4.93      3.62     0.24      0.21
+santuario-java             0.00      0.00                       8.46      9.02    -0.42     -0.46
+wss4j                      0.16      0.11                       5.40      5.94    -0.09     -0.11
+           same_best  rank_of_best_on_other_half  spearman
+metric                                                    
+popt            0.16                        5.43      0.17
+recall_20       0.17                        5.09      0.13
+
+3. Mean range of a project's recall when only the ranking changes: 0.132; when only the learner changes: 0.150

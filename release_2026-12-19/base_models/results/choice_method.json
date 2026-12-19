@@ -1,0 +1,44 @@
+{
+ "group": "method",
+ "projects": [
+  "ant-ivy",
+  "commons-math",
+  "wss4j",
+  "commons-configuration",
+  "commons-vfs",
+  "opennlp",
+  "commons-compress",
+  "parquet-mr",
+  "giraph",
+  "commons-jcs",
+  "commons-net",
+  "santuario-java"
+ ],
+ "project_dates": 88,
+ "intervals": "file-level",
+ "best": "small/eq1",
+ "as_good_as_best": [
+  "draft/eq1",
+  "draft/per_line",
+  "draft/cbs",
+  "small/eq1",
+  "small/per_line",
+  "small/cbs",
+  "small_pct/eq1",
+  "small_pct/per_line",
+  "logreg/per_line",
+  "logreg/cbs"
+ ],
+ "choice": "logreg/per_line",
+ "beats_every_simple_ranking": false,
+ "beats": {
+  "random": false,
+  "smallest_first": false,
+  "largest_first": false,
+  "changes_12m": false,
+  "changes_12m_per_line": false,
+  "past_fixes": false,
+  "past_fixes_per_line": false
+ },
+ "best_simple_ranking": "past_fixes"
+}

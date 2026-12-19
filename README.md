@@ -32,8 +32,9 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 - Data: 21 projects built with hand-labelled bug-fix lines (`hand-labelled-data`); 12 are used for the method.
 - Pilot (draft method): base model, LLM history facts, selectors and the pilot final test were run; the pilot
   test was opened on 2026-12-15 (`deviations_from_draft.md` D6).
-- Methodology v2: code and tests done, checked end to end on the pilot. Next: the Phase 1 rebuild and
-  re-export, then Phases 2-5 on the 12 projects (PLAN.md). Their newest 3 dates are still closed.
+- Methodology v2: code and tests done, checked end to end on the pilot. On 2026-12-19: the history arm on
+  the pilot and on commons-math + wss4j (both FAIL), and base models on the 12 projects; every table is in
+  `release_2026-12-19/`. What is left: PLAN.md, "Still to do". The newest 3 dates are still closed.
 
 ## Folders
 | Folder | What it is for |
@@ -43,6 +44,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 | `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
 | `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/6/7 runners; the draft's evaluation scripts |
 | `hand_labels/` | The manual checks of LLM answers |
+| `release_2026-12-15/`, `release_2026-12-19/` | Dated releases of models and result tables, committed on purpose (each README explains) |
 | `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
 
 ## How to reproduce
