@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "type_quote": {"type": "string"},
+    "type": {"type": "string", "enum": ["fix", "behavior_change", "cleanup", "unclear"]}
+  },
+  "required": ["type_quote", "type"],
+  "additionalProperties": false
+}

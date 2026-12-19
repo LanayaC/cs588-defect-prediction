@@ -32,3 +32,8 @@ __pycache__/
 .venv/
 venv/
 .env
+
+# ---- hand-labelled-data branch: local-only outputs ----
+release_hand_labelled/
+01_data/checks/rules_test_harness/
+01_data/checks/output/**/*.log

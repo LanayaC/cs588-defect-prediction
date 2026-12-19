@@ -1,0 +1,57 @@
+csv/snapshots_ant-ivy.csv                                  8865 rows  26 columns  same as parquet: True
+csv/snapshots_cayenne.csv                                 27837 rows  26 columns  same as parquet: True
+csv/snapshots_commons-bcel.csv                            10858 rows  26 columns  same as parquet: True
+csv/snapshots_commons-collections.csv                      8784 rows  26 columns  same as parquet: True
+csv/snapshots_commons-compress.csv                         2477 rows  26 columns  same as parquet: True
+csv/snapshots_commons-configuration.csv                    3848 rows  26 columns  same as parquet: True
+csv/snapshots_commons-digester.csv                         3327 rows  26 columns  same as parquet: True
+csv/snapshots_commons-io.csv                               2432 rows  26 columns  same as parquet: True
+csv/snapshots_commons-jcs.csv                              7620 rows  26 columns  same as parquet: True
+csv/snapshots_commons-math.csv                            13794 rows  26 columns  same as parquet: True
+csv/snapshots_commons-net.csv                              4178 rows  26 columns  same as parquet: True
+csv/snapshots_commons-scxml.csv                            1882 rows  26 columns  same as parquet: True
+csv/snapshots_commons-validator.csv                        1455 rows  26 columns  same as parquet: True
+csv/snapshots_commons-vfs.csv                              6153 rows  26 columns  same as parquet: True
+csv/snapshots_giraph.csv                                   9575 rows  26 columns  same as parquet: True
+csv/snapshots_gora.csv                                     2323 rows  26 columns  same as parquet: True
+csv/snapshots_manifoldcf.csv                              10550 rows  26 columns  same as parquet: True
+csv/snapshots_opennlp.csv                                  8039 rows  26 columns  same as parquet: True
+csv/snapshots_parquet-mr.csv                               2922 rows  26 columns  same as parquet: True
+csv/snapshots_santuario-java.csv                           9021 rows  26 columns  same as parquet: True
+csv/snapshots_wss4j.csv                                    6725 rows  26 columns  same as parquet: True
+DATA_COLUMNS.md                                              37 lines
+DATA_RULES.md                                               307 lines
+DATA_SUMMARY.md                                              30 lines
+example.py                                                    5 lines
+KNOWN_LIMITS.md                                              65 lines
+parquet/snapshots_ant-ivy.parquet                          8865 rows  26 columns  label=1: 346  label_clean=1: 319
+parquet/snapshots_cayenne.parquet                         27837 rows  26 columns  label=1: 341  label_clean=1: 0
+parquet/snapshots_commons-bcel.parquet                    10858 rows  26 columns  label=1: 61  label_clean=1: 58
+parquet/snapshots_commons-collections.parquet              8784 rows  26 columns  label=1: 67  label_clean=1: 54
+parquet/snapshots_commons-compress.parquet                 2477 rows  26 columns  label=1: 124  label_clean=1: 113
+parquet/snapshots_commons-configuration.parquet            3848 rows  26 columns  label=1: 135  label_clean=1: 125
+parquet/snapshots_commons-digester.parquet                 3327 rows  26 columns  label=1: 24  label_clean=1: 23
+parquet/snapshots_commons-io.parquet                       2432 rows  26 columns  label=1: 49  label_clean=1: 46
+parquet/snapshots_commons-jcs.parquet                      7620 rows  26 columns  label=1: 156  label_clean=1: 101
+parquet/snapshots_commons-math.parquet                    13794 rows  26 columns  label=1: 350  label_clean=1: 270
+parquet/snapshots_commons-net.parquet                      4178 rows  26 columns  label=1: 85  label_clean=1: 80
+parquet/snapshots_commons-scxml.parquet                    1882 rows  26 columns  label=1: 41  label_clean=1: 39
+parquet/snapshots_commons-validator.parquet                1455 rows  26 columns  label=1: 25  label_clean=1: 25
+parquet/snapshots_commons-vfs.parquet                      6153 rows  26 columns  label=1: 131  label_clean=1: 124
+parquet/snapshots_giraph.parquet                           9575 rows  26 columns  label=1: 108  label_clean=1: 106
+parquet/snapshots_gora.parquet                             2323 rows  26 columns  label=1: 50  label_clean=1: 44
+parquet/snapshots_manifoldcf.parquet                      10550 rows  26 columns  label=1: 270  label_clean=1: 0
+parquet/snapshots_opennlp.parquet                          8039 rows  26 columns  label=1: 134  label_clean=1: 123
+parquet/snapshots_parquet-mr.parquet                       2922 rows  26 columns  label=1: 124  label_clean=1: 109
+parquet/snapshots_santuario-java.parquet                   9021 rows  26 columns  label=1: 129  label_clean=1: 78
+parquet/snapshots_wss4j.parquet                            6725 rows  26 columns  label=1: 253  label_clean=1: 232
+README.md                                                    12 lines
+SHA256SUMS.txt                                               48 lines
+
+example.py output:
+11223 rows on 22 labelled dates
+buggy (label): 350, buggy (label_clean): 270
+
+zip: release_hand_labelled.zip 13.3 MB, 49 files, intact: True
+
+ALL CHECKS PASSED: no empty files, no missing values outside the newest-date labels, no duplicate rows, CSV = parquet, checksums match, example runs.

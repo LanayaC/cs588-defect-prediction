@@ -3,35 +3,134 @@
 CS588 course project, Bilkent University (Fall 2026).
 
 We predict which production Java files will receive a validated bug fix in the
-next 6 months. A LightGBM model scores every file; then, under a fixed budget,
-an LLM reads the history of only 10% of files and turns it into extra features.
-We test whether this improves recall at 20% of lines of code.
+next 6 months, and test whether facts that an LLM reads from project text (no code)
+improve recall at 20% of lines of code.
+
+**Methodology v2 (December 2026).** After the pilot (manifoldcf, cayenne), the method was revised:
+- the test is now the 12 hand-labelled projects, on `label_clean`;
+- the base model is smaller, with a score-per-line ranking;
+- evaluation is rolling, with commit-level intervals and simple baselines;
+- one model on all files replaces the swap rules;
+- the main LLM arm reads bug reports open on the date and the candidate file paths;
+- every LLM gain must beat a set of controls;
+- the selector is paused.
+
+| Read | For |
+|---|---|
+| [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) | what changed, why, and where in the code |
+| [PLAN.md](PLAN.md) | how to run every phase, what is compared and what is reported |
+| [PROTOCOL.md](PROTOCOL.md) | the decisions frozen before the test (the test code refuses to run until then) |
+| [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md) | the weak points and the evidence behind every change |
 
 ## Status
-Setting up. Data download in progress. No results yet.
+- Data: 21 projects built with hand-labelled bug-fix lines (`hand-labelled-data`); 12 are used for the method.
+- Pilot (draft method): base model, LLM history facts, selectors and the pilot final test were run; the pilot
+  test was opened on 2026-12-15 (`deviations_from_draft.md` D6).
+- Methodology v2: code and tests done, checked end to end on the pilot. Next: the Phase 1 rebuild and
+  re-export, then Phases 2-5 on the 12 projects (PLAN.md). Their newest 3 dates are still closed.
 
 ## Folders
 | Folder | What it is for |
 |---|---|
-| `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts |
-| `02_llm/` | Prompts and scripts for the LLM history features |
-| `03_models/` | Base model, 2 selectors, 2 re-scoring models |
-| `04_eval/` | Methods A/B/C, baselines, placebo, recall at 20% LOC |
-| `hand_labels/` | The 20-file manual check of LLM answers |
+| `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts; `checks/` for the data checks |
+| `02_llm/` | Prompts and scripts for the two LLM arms: history text (M9) and open bug reports (M8) |
+| `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
+| `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/7 runners; the draft's evaluation scripts |
+| `hand_labels/` | The manual checks of LLM answers |
+| `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
 
-## Reproducing the study (planned)
-1. **Data source:** SmartSHARK 2.2, small version
-   (https://doi.org/10.25625/MLODEH, release page:
-   https://smartshark.github.io/dbreleases/). Needs MongoDB 4.4.
-   We use the 2 manually validated projects with the most validated bug fixes.
-2. **Data prep** (`01_data/`): export to CSV, build snapshots and labels.
-3. **Base model + selectors** (`03_models/`).
-4. **LLM features** (`02_llm/`): Qwen3-8B-AWQ on vLLM, non-thinking mode,
-   temperature 0. Needs an NVIDIA GPU.
-5. **Re-scoring + evaluation** (`03_models/`, `04_eval/`).
+## How to reproduce
+All commands run from the repo root. Windows paths are shown; elsewhere use
+`.venv/bin/python` instead of `.venv/Scripts/python.exe`.
 
-Exact commands, package versions and random seeds will be added here as each
-script is written.
+**What is pinned and recorded:**
+| What | Where |
+|---|---|
+| Python 3.13.1 | `.python-version` |
+| Every package (full `pip freeze --all`) | `requirements.lock` |
+| Every random seed | `seeds.py` |
+| Data source (DOI, dump MD5) and data checksums | `01_data/PROVENANCE.md`, `01_data/data_checksums.sha256` |
+| Qwen revision, vLLM version, all generation settings | `02_llm/llm_config.json`, `02_llm/requirements-gpu.txt` |
+| Prompt versions and hashes | `02_llm/prompts/versions.json` |
+
+### 1. Environment
+```
+py -3.13 -m venv .venv                     # Python 3.13.1; Linux: python3.13 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.lock
+```
+On Linux or macOS, leave out `pywinpty` (Windows only):
+`grep -v pywinpty requirements.lock > req.txt && .venv/bin/python -m pip install -r req.txt`.
+
+### 2. Data
+Unzip the dated data zip from the team Drive into `data/`, giving `data/export/` and
+`data/processed/`. The `data` stage checks every file against its recorded SHA-256.
+
+To rebuild from the SmartSHARK dump instead:
+1. Put `smartshark_2_2_small.agz` in `data/raw/`.
+2. Set up MongoDB 4.4 (`01_data/README.md`).
+3. Add `--from-dump` to the command in step 3. Its MD5 is checked before the restore.
+
+### 3. Run every stage
+```
+.venv/Scripts/python.exe reproduce.py --list    # the stages and what they do
+.venv/Scripts/python.exe reproduce.py           # all stages in order; stops at the first failure
+.venv/Scripts/python.exe reproduce.py --from base-model --to keyword-facts   # a range
+```
+| Stage | Runs | Output (git-ignored) |
+|---|---|---|
+| `dump`, `build-data` | only with `--from-dump`: MD5 check, `mongo.sh restore`, EDA 0-4, `extract_repos.py`, `build_snapshots.py`, `export_tables.py --csv` | `data/export/`, `data/processed/` |
+| `env` | Python version and installed packages vs `requirements.lock` | |
+| `data` | `01_data/checksums.py --check` | |
+| `tokenizer` | download the pinned Qwen3 tokenizer and chat template, check their SHA-256 | `data/tokenizer/` |
+| `tests` | all unit tests | |
+| `eda` | `05_text_eda.py`, `06_manual_inputs.py` (the C2 sample must come out identical to `hand_labels/c2_sample_ids.csv`), `07_check_snapshots.py` | `outputs/eda/` |
+| `base-model` | `03_models/base_model.py` | `saved_models/`, `outputs/03_models/` |
+| `eval-base` | `04_eval/evaluate_base.py` (middle dates only) | `outputs/04_eval/` |
+| `keyword-counts` | `02_llm/keyword_counts.py` (oldest + middle dates) | `outputs/02_llm/` |
+| `llm-inputs` | `02_llm/build_inputs.py` | `data/llm/inputs.parquet`, `input_map.parquet` |
+| `keyword-facts` | `02_llm/keyword_facts.py` | `data/llm/keyword_facts.parquet` |
+| `llm-run` | `02_llm/run_qwen.py`: reads saved responses; generates only missing ones (GPU) | `data/llm/responses/`, `answers.parquet` |
+| `project-checks` | `01_data/checks/project_checks.py` (Phase 1) | `outputs/checks/` |
+| `select-base` | `04_eval/select_base.py` (Phase 3) | `outputs/study/phase3/` |
+| `power` | `04_eval/power.py` (Phase 2) | `outputs/study/power/` |
+| `history-facts` | `02_llm/history_facts.py` | `data/llm/history_facts.parquet` |
+| `open-reports` | `02_llm/open_reports.py` | `data/llm/open_reports.parquet` |
+| `report-coverage` | `02_llm/checks/open_report_coverage.py --coverage` (go/no-go of the report arm) | `outputs/study/report_checks/` |
+| `report-inputs` | `report_inputs.py`, `report_facts.py`, candidate recall | `data/llm/report_*.parquet` |
+| `report-run` | `run_qwen.py --arm reports`, `report_facts.py`, localisation quality | `data/llm/report_answers.parquet`, `report_facts.parquet` |
+| `arm-history`, `arm-reports` | `04_eval/arm_controls.py` (Phase 5) | `outputs/study/phase5_<arm>/` |
+| `final-test` | `04_eval/evaluate_final.py` (Phase 7; refuses unless PROTOCOL.md is frozen) | `outputs/study/test/` |
+
+`llm-run` and `report-run` exit with code 2 until every LLM response is saved. The full order, with the
+machines, inputs and go/no-go checks, is in [PLAN.md](PLAN.md).
+
+### 4. LLM step (GPU machine, Linux)
+```
+python3.13 -m venv .venv-gpu && .venv-gpu/bin/pip install -r 02_llm/requirements-gpu.txt
+.venv-gpu/bin/python reproduce.py --only tokenizer
+# copy data/llm/inputs.parquet from the laptop
+.venv-gpu/bin/python 02_llm/run_qwen.py --limit 20   # smoke test; checks in 02_llm/LLM_RUN.md
+.venv-gpu/bin/python 02_llm/run_qwen.py
+```
+Then:
+- Zip `data/llm/responses/` and `data/llm/runs/` with a date onto the team Drive.
+- Unzip them on the laptop and run `reproduce.py --from llm-run`.
+
+Responses are stored under the hash of their exact input, so any re-run reads them instead
+of calling the model.
+
+### Random seeds (`seeds.py`)
+| Seed | Value | Used by |
+|---|---|---|
+| LightGBM | 42 | `03_models/base_model.py`, `03_models/learners.py` |
+| Random baseline | 42 | `04_eval/evaluate_base.py` (20 repeats), `04_eval/harness.py` (random ranking and tie-breaks) |
+| Bootstrap | 42 | `04_eval/stats.py` commit-level bootstrap |
+| Power | 42 | `04_eval/power.py` simulations |
+| Controls | 42 | `04_eval/arm_controls.py`, `evaluate_final.py`: random columns and shuffles |
+| C2 sample | 42 | `01_data/eda/06_manual_inputs.py` |
+| EDA random / lineage sample | 42 / 7 | `01_data/eda/03_snapshot_eda.py`, `04_lineage_check.py` |
+| Keyword examples | 42 | `02_llm/keyword_counts.py` |
+| vLLM | 0 | `02_llm/run_qwen.py` (decoding is greedy) |
 
 ## Where things run
 - **Data + models:** the lab's Linux server (CPU only)

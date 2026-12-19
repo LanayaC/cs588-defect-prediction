@@ -1,0 +1,25 @@
+project                   rows  vs test output            vs second rebuild
+ant-ivy                   8865  identical                 identical
+commons-math             13794  identical                 identical
+wss4j                     6725  identical                 identical
+commons-vfs               6153  identical                 identical
+commons-configuration     3848  identical                 identical
+opennlp                   8039  identical                 identical
+santuario-java            9021  identical                 identical
+commons-compress          2477  identical                 identical
+commons-net               4178  identical                 identical
+commons-jcs               7620  identical                 identical
+giraph                    9575  identical                 identical
+parquet-mr                2922  identical                 identical
+commons-collections       8784  identical                 identical
+commons-bcel             10858  identical                 identical
+commons-io                2432  identical                 identical
+gora                      2323  identical                 identical
+commons-scxml             1882  identical                 identical
+commons-validator         1455  identical                 identical
+commons-digester          3327  identical                 identical
+manifoldcf               10550  identical                 identical
+cayenne                  27837  identical                 identical
+
+Row-for-row vs test output: ALL IDENTICAL
+Second rebuild (different PYTHONHASHSEED): ALL IDENTICAL

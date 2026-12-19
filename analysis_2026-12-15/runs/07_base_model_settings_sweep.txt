@@ -1,0 +1,35 @@
+   project                                                            setting  ranking quality (mean per date)  recall@20% lines, Equation 1  recall@20% lines, score per line
+manifoldcf team settings (200 trees, 31 leaves, min 20 files/leaf, rate 0.05)                            0.736                         0.291                             0.382
+manifoldcf                                                       num_leaves=7                            0.807                         0.236                             0.364
+manifoldcf                                                      num_leaves=15                            0.777                         0.273                             0.382
+manifoldcf                                                      num_leaves=63                            0.732                         0.273                             0.309
+manifoldcf                                               min_child_samples=50                            0.764                         0.200                             0.400
+manifoldcf                                              min_child_samples=100                            0.799                         0.164                             0.273
+manifoldcf                                                    n_estimators=50                            0.735                         0.218                             0.345
+manifoldcf                                                   n_estimators=100                            0.735                         0.218                             0.418
+manifoldcf                                                   n_estimators=500                            0.677                         0.309                             0.309
+manifoldcf                                                 learning_rate=0.02                            0.753                         0.236                             0.382
+manifoldcf                                              class_weight=balanced                            0.689                         0.182                             0.327
+manifoldcf                                 small: 7 leaves, min 50, 100 trees                            0.806                         0.236                             0.345
+manifoldcf                very small: 4 leaves, min 100, 100 trees, rate 0.05                            0.853                         0.145                             0.364
+manifoldcf                                  small + subsampling 0.8 rows/cols                            0.825                         0.182                             0.345
+manifoldcf                          logistic regression on log of the 6 facts                            0.904                         0.164                             0.345
+manifoldcf                                            single fact: past_fixes                            0.863                         0.236                             0.291
+manifoldcf                                           single fact: changes_12m                            0.879                         0.255                             0.382
+   cayenne team settings (200 trees, 31 leaves, min 20 files/leaf, rate 0.05)                            0.669                         0.211                             0.244
+   cayenne                                                       num_leaves=7                            0.743                         0.200                             0.356
+   cayenne                                                      num_leaves=15                            0.693                         0.233                             0.289
+   cayenne                                                      num_leaves=63                            0.605                         0.178                             0.178
+   cayenne                                               min_child_samples=50                            0.673                         0.189                             0.256
+   cayenne                                              min_child_samples=100                            0.693                         0.222                             0.333
+   cayenne                                                    n_estimators=50                            0.733                         0.233                             0.256
+   cayenne                                                   n_estimators=100                            0.705                         0.222                             0.222
+   cayenne                                                   n_estimators=500                            0.584                         0.189                             0.233
+   cayenne                                                 learning_rate=0.02                            0.716                         0.211                             0.267
+   cayenne                                              class_weight=balanced                            0.642                         0.211                             0.233
+   cayenne                                 small: 7 leaves, min 50, 100 trees                            0.770                         0.211                             0.367
+   cayenne                very small: 4 leaves, min 100, 100 trees, rate 0.05                            0.789                         0.244                             0.389
+   cayenne                                  small + subsampling 0.8 rows/cols                            0.774                         0.200                             0.344
+   cayenne                          logistic regression on log of the 6 facts                            0.790                         0.256                             0.411
+   cayenne                                            single fact: past_fixes                            0.755                         0.244                             0.311
+   cayenne                                           single fact: changes_12m                            0.723                         0.500                             0.533

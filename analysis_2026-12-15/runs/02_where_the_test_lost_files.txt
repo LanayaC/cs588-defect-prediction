@@ -1,0 +1,75 @@
+   project       date  files  pos  files_read  pos_found_none  commit_eligible  pos_commit_eligible  fix_eligible  pos_fix_eligible  A_files_read  C_files_read
+manifoldcf 2017-07-01   1041   18          38               4              117                   10           237                14            38            44
+manifoldcf 2018-01-01   1047    7          45               2               92                    6           241                 7            41            43
+manifoldcf 2018-07-01   1058   13          41               4               57                    8           241                10            40            36
+   cayenne 2016-07-01   1840   54         140               9              477                   21           401                28           126           138
+   cayenne 2017-01-01   1899  350         163              72              648                  151           423               146           149           171
+   cayenne 2017-07-01   1999   18         151               6             1103                   16           639                16           165           153
+   project       date  auc_fix_base  auc_fix_llm  auc_fix_ctrl  auc_commit_base  auc_commit_llm  auc_commit_ctrl
+manifoldcf 2017-07-01         0.752        0.698         0.824            0.777           0.770            0.736
+manifoldcf 2018-01-01         0.844        0.653         0.742            0.676           0.684            0.694
+manifoldcf 2018-07-01         0.894        0.845         0.893            0.783           0.735            0.732
+   cayenne 2016-07-01         0.577        0.578         0.548            0.751           0.727            0.767
+   cayenne 2017-01-01         0.650        0.694         0.663            0.667           0.634            0.639
+   cayenne 2017-07-01         0.696        0.648         0.639            0.768           0.683            0.744
+   project       date method                                    file  loc change    own_score
+manifoldcf 2017-07-01      A                   ThrottledFetcher.java  949   lost 0.168->0.068
+manifoldcf 2017-07-01      A                      Configuration.java  700   lost 0.250->0.053
+manifoldcf 2018-07-01      A                               DCTM.java 3760   lost 0.201->0.082
+manifoldcf 2018-07-01      A             ModifiedHttpSolrClient.java  246   lost 0.495->0.082
+manifoldcf 2018-07-01      C             ModifiedHttpSolrClient.java  246   lost 0.495->0.049
+   cayenne 2016-07-01      A                  UpgradeHandler_V8.java  139 gained 0.020->0.246
+   cayenne 2016-07-01      A              ObjAttributeValidator.java  137 gained  not swapped
+   cayenne 2016-07-01      A                  CayenneDataObject.java  388   lost 0.057->0.024
+   cayenne 2016-07-01      A                           DataNode.java  292 gained 0.020->0.033
+   cayenne 2016-07-01      A                 EntityMergeSupport.java  275 gained 0.018->0.033
+   cayenne 2016-07-01      A                     DbImporterTask.java  259   lost 0.089->0.009
+   cayenne 2016-07-01      A                     DbImporterMojo.java  230 gained 0.020->0.080
+   cayenne 2016-07-01      C                     DbImporterMojo.java  230 gained 0.020->0.080
+   cayenne 2017-01-01      A                  DbAttributeMerger.java  107   lost 0.131->0.023
+   cayenne 2017-01-01      A         DefaultObjectNameGenerator.java   77   lost 0.065->0.006
+   cayenne 2017-01-01      A                        BaseContext.java  367   lost 0.039->0.008
+   cayenne 2017-01-01      A                        DataContext.java  599 gained 0.023->0.034
+   cayenne 2017-01-01      A        DataDomainLegacyQueryAction.java  128   lost 0.039->0.004
+   cayenne 2017-01-01      A         HierarchicalObjectResolver.java  308   lost 0.081->0.022
+   cayenne 2017-01-01      A       PrefetchProcessorTreeBuilder.java  136   lost 0.045->0.012
+   cayenne 2017-01-01      A               RowDescriptorBuilder.java  143 gained  not swapped
+   cayenne 2017-01-01      A                  SQLTemplateAction.java  235 gained 0.032->0.076
+   cayenne 2017-01-01      A   EJBQLIdentifierColumnsTranslator.java  165   lost 0.076->0.012
+   cayenne 2017-01-01      A               QueryAssemblerHelper.java  272   lost 0.100->0.015
+   cayenne 2017-01-01      A                AshwoodEntitySorter.java  271   lost 0.039->0.015
+   cayenne 2017-01-01      A                  EhCacheQueryCache.java  132   lost 0.034->0.005
+   cayenne 2017-01-01      A                       OSQueryCache.java  242 gained  not swapped
+   cayenne 2017-01-01      A                       DerbyAdapter.java  130 gained 0.027->0.202
+   cayenne 2017-01-01      A              Oracle8LOBBatchAction.java  159   lost 0.109->0.017
+   cayenne 2017-01-01      A          Oracle8LOBBatchTranslator.java  104   lost 0.121->0.015
+   cayenne 2017-01-01      A                         Expression.java  391 gained  not swapped
+   cayenne 2017-01-01      A               LikeExpressionHelper.java   90 gained  not swapped
+   cayenne 2017-01-01      A                            DataMap.java  714   lost 0.055->0.024
+   cayenne 2017-01-01      A                     DbRelationship.java  320   lost 0.038->0.010
+   cayenne 2017-01-01      A                     EntityResolver.java  330 gained 0.021->0.034
+   cayenne 2017-01-01      A                       MappingCache.java  198   lost 0.042->0.020
+   cayenne 2017-01-01      A                          ObjEntity.java  665 gained 0.028->0.044
+   cayenne 2017-01-01      A              ObjectDetachOperation.java  139   lost 0.045->0.006
+   cayenne 2017-01-01      A             PersistentObjectHolder.java   93 gained  not swapped
+   cayenne 2017-01-01      A                PersistentObjectSet.java  257 gained  not swapped
+   cayenne 2017-01-01      A                               Util.java  390   lost 0.082->0.012
+   cayenne 2017-01-01      A ChangeObjEntityListenerClassAction.java   55 gained 0.027->0.081
+   cayenne 2017-01-01      A               CreateDbEntityAction.java   54   lost 0.044->0.011
+   cayenne 2017-01-01      A                       RemoveAction.java  513 gained 0.027->0.045
+   cayenne 2017-01-01      A                      MergerOptions.java  282   lost 0.041->0.017
+   cayenne 2017-01-01      A         ObjectQueryPropertiesPanel.java   55   lost 0.059->0.016
+   cayenne 2017-01-01      A              SQLTemplateScriptsTab.java  245 gained 0.020->0.109
+   cayenne 2017-01-01      A                  PasteUndoableEdit.java  148 gained 0.019->0.034
+   cayenne 2017-01-01      A                      CellRenderers.java  226 gained 0.020->0.132
+   cayenne 2017-01-01      A      PathChooserComboBoxCellEditor.java  203   lost 0.037->0.007
+   cayenne 2017-01-01      A                 SortButtonRenderer.java   60 gained  not swapped
+   cayenne 2017-01-01      C                   AddColumnToModel.java   25 gained 0.001->0.045
+   cayenne 2017-01-01      C                           DataNode.java  283   lost  not swapped
+   cayenne 2017-01-01      C              HSQLDBNoSchemaAdapter.java   44   lost 0.031->0.006
+   cayenne 2017-01-01      C           OpenBaseSelectTranslator.java   22   lost 0.025->0.008
+   cayenne 2017-01-01      C                      SybaseAdapter.java   78 gained 0.011->0.267
+   cayenne 2017-01-01      C                              ASTIn.java   79   lost 0.036->0.027
+   cayenne 2017-01-01      C                            DataMap.java  714   lost 0.055->0.024
+   cayenne 2017-07-01      A             DataContextQueryAction.java  141   lost 0.052->0.011
+   cayenne 2017-07-01      A     EJBQLAggregateColumnTranslator.java  106 gained  not swapped

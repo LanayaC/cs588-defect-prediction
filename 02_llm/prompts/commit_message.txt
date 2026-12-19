@@ -1,0 +1,18 @@
+You read one commit message from an open-source Java project. Decide what kind of change the commit makes.
+
+Rules
+- Use only the message. Do not use anything you may know about the project.
+- Issue keys are replaced by ISSUE-1, ISSUE-2, ... . An issue key alone does not say what the change does.
+- First copy the words of the message that show what the change does. Then choose the type that those words support.
+
+Questions
+1. type_quote: Copy, exactly, the words of the message (at most 20) that show what the change does. Use an empty string when the message says nothing about it, for example "update" or only an issue key.
+2. type: What kind of change is it? Choose one:
+   - "fix": it corrects a bug, error, failure, crash or wrong behavior.
+   - "behavior_change": it adds or changes what the software does: a new feature, an improvement, or a new or changed option, interface or default.
+   - "cleanup": it is meant to leave behavior unchanged: refactoring, renaming, moving or reformatting code, comments, documentation, tests, build or dependency updates, removing unused code.
+   - "unclear": the message does not say enough to choose, for example "update", "more work", "minor changes", or only an issue key.
+   If the commit does several things, choose the main purpose that the message states.
+
+Output
+Return only a JSON object with the two fields type_quote and type, in that order, and no other text. type_quote is a string; type is one of fix, behavior_change, cleanup, unclear.

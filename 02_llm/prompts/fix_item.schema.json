@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "high_risk_kind_quote": {"type": "string"},
+    "cause_unclear_quote": {"type": "string"},
+    "partial_fix_quote": {"type": "string"},
+    "high_risk_kind": {"type": "string", "enum": ["yes", "no"]},
+    "cause_unclear": {"type": "string", "enum": ["yes", "no"]},
+    "partial_fix": {"type": "string", "enum": ["yes", "no"]}
+  },
+  "required": ["high_risk_kind_quote", "cause_unclear_quote", "partial_fix_quote",
+               "high_risk_kind", "cause_unclear", "partial_fix"],
+  "additionalProperties": false
+}

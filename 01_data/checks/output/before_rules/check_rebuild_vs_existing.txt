@@ -1,0 +1,31 @@
+
+[manifoldcf] run1 (11959, 26) vs run2 (11959, 26)
+  extra columns: [] | missing: [] | same order (ignoring added): True
+  columns that differ: none
+
+[manifoldcf] existing (11959, 24) vs run1 (11959, 26)
+  extra columns: ['label_clean', 'label_clean_checked'] | missing: [] | same order (ignoring added): True
+  columns that differ: none
+  label positives: existing 297, rebuild 297; label_clean 0; label_clean_checked False 297
+
+[cayenne] run1 (28154, 26) vs run2 (28154, 26)
+  extra columns: [] | missing: [] | same order (ignoring added): True
+  columns that differ: none
+
+[cayenne] existing (28154, 24) vs run1 (28154, 26)
+  extra columns: ['label_clean', 'label_clean_checked'] | missing: [] | same order (ignoring added): True
+  DIFF group: 7 rows
+      date                                                                   path                 existing                     run1
+2011-01-01 ools/src/main/java/org/apache/cayenne/gen/ArtifactsGenerationMode.java 5b3b36de7c2cb0554d6a5193 5b3b36dc7c2cb0554d6a5181
+2014-01-01 ools/src/main/java/org/apache/cayenne/gen/ArtifactsGenerationMode.java 5b3b36de7c2cb0554d6a5193 5b3b36dc7c2cb0554d6a5181
+2016-01-01 ools/src/main/java/org/apache/cayenne/gen/ArtifactsGenerationMode.java 5b3b36de7c2cb0554d6a5193 5b3b36dc7c2cb0554d6a5181
+2016-07-01 java/org/apache/cayenne/configuration/rop/client/ProtostuffModule.java 5b3b33177c2cb055546a2ab6 5b3b32987c2cb0554e6a24ec
+2017-01-01 java/org/apache/cayenne/configuration/rop/client/ProtostuffModule.java 5b3b33177c2cb055546a2ab6 5b3b32987c2cb0554e6a24ec
+2017-01-01 ools/src/main/java/org/apache/cayenne/gen/ArtifactsGenerationMode.java 5b3b36de7c2cb0554d6a5193 5b3b36dc7c2cb0554d6a5181
+2017-07-01 java/org/apache/cayenne/configuration/rop/client/ProtostuffModule.java 5b3b33177c2cb055546a2ab6 5b3b32987c2cb0554e6a24ec
+  columns that differ: {'group': 7}
+  label positives: existing 365, rebuild 365; label_clean 0; label_clean_checked False 365
+
+SUMMARY
+  manifoldcf: run1 vs run2 differ in nothing | existing vs rebuild differ in nothing
+  cayenne: run1 vs run2 differ in nothing | existing vs rebuild differ in {'group': 7}

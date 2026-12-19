@@ -1,0 +1,350 @@
+# PLAN: running the methodology-v2 study
+
+This is the run book for the group and for the coding agents working for them. It says what to run, in which order, on which machine, what each step must show before the next one starts, what is compared, and what goes into the report.
+
+- What changed and why: [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md).
+- Full reasoning and evidence: [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md).
+- Decisions frozen before the test: [PROTOCOL.md](PROTOCOL.md).
+
+## 0. Rules for every person and agent
+
+1. **The test stays closed until PROTOCOL.md is frozen.**
+   - Do not read labels of `group_name == "newest"` rows.
+   - Do not run `build_snapshots.py --open-test` or `04_eval/evaluate_final.py` before the freeze.
+   - Do not edit, monkeypatch or bypass `protocol.assert_frozen`.
+   - If a step seems to need test labels, stop and ask the group.
+2. **Never commit data.** `data/` and `outputs/` are git-ignored; share them as dated zips on the team Drive. Commit code and documents only.
+3. **A failed go/no-go is a result, not a bug.** Do not lower a threshold, change a prompt or swap a model to make a check pass. Report the numbers to the group. Any change after a result is known goes into `deviations_from_draft.md` with its date.
+4. **Prompts are versioned.** An edited prompt is refused until it gets a new version in `02_llm/prompts/versions.json`. A new version means new LLM responses.
+5. **Use the project interpreter:** `.venv/Scripts/python.exe` on Windows, `.venv/bin/python` elsewhere. Python 3.13.1 (`.python-version`); the `env` stage checks it.
+6. **Run from the repo root.** Every number written into the report or into PROTOCOL.md must name the output file it came from.
+7. **Try every runner on the pilot first** (`--pilot`: manifoldcf and cayenne, old `label`). It is fast and shows the code works before the long runs.
+
+## 1. Machines and data
+
+| Machine | Used for | Needs |
+|---|---|---|
+| **Mongo machine** (lab server) | re-export tables, rebuild snapshots, line-label coverage, and at Phase 7 the test labels | MongoDB 4.4 with the SmartSHARK 2.2 restore, the git repos (`01_data/extract_repos.py`) |
+| **CPU machine** (any laptop) | all modelling, controls, checks | `data/processed/`, `data/export/`, `data/llm/` from the Drive zips |
+| **GPU machine** (Linux, NVIDIA, 16 GB) | the two LLM runs | `.venv-gpu` from `02_llm/requirements-gpu.txt`; the inputs parquet of each arm |
+
+| File (git-ignored) | Made by | Needed for |
+|---|---|---|
+| `data/processed/snapshots_<project>.parquet`, with `label_fix_commits` and `label_clean_fix_commits` | Phase 1 rebuild (Mongo) | everything; without the two columns, intervals fall back to one group per file (`grouped_by_commits = False`) |
+| `data/export/issues, issue_events, comments, commits, file_actions, files .parquet`; `event_fields.csv` | Phase 1 re-export (Mongo) | the report arm (status, resolution and type events) and the history arm |
+| `data/tokenizer/` | `reproduce.py --only tokenizer` | `build_inputs.py`, `report_inputs.py`, `run_qwen.py` |
+| `data/llm/inputs.parquet`, `input_map.parquet` → `answers.parquet` | Phase 4b | history arm |
+| `data/llm/open_reports.parquet`, `report_inputs.parquet`, `report_map.parquet`, `report_candidates.parquet` → `report_answers.parquet` | Phase 4a | report arm |
+| `data/llm/responses/`, `data/llm/runs/` | GPU runs | both arms (the cache; zip and share) |
+| `data/processed/test_labels_<project>.parquet` | Phase 7 only (Mongo, after the freeze) | the test |
+
+The 12 method projects, used in the commands below:
+```
+METHOD="ant-ivy commons-math wss4j commons-configuration commons-vfs opennlp commons-compress parquet-mr giraph commons-jcs commons-net santuario-java"
+PILOT="manifoldcf cayenne"
+```
+
+## 2. Order of work
+
+| Phase | What | Machine | Done when | Writes to PROTOCOL.md |
+|---|---|---|---|---|
+| 0 | Set up, decision 1 | any | the env stage passes; the group answers decision 1 | decision 1 |
+| 1 | Data: re-export, rebuild, checks | Mongo, then CPU | the rebuild matches the old labels; coverage and project tables exist | Phase 1 rows |
+| 3 | Base model and ranking | CPU | the choice file exists | `base_learner`, `ranking` |
+| 2 | Power, win rule | CPU | the smallest detectable difference is known | `win_rule_recall` |
+| 4a | Report arm: inputs, go/no-go, GPU run, facts | CPU + GPU | coverage ≥ 25% (else drop the arm); candidate recall ≥ 60%; facts exist | M8 rows, `main_arm` |
+| 4b | History arm: inputs, hand check, GPU run, facts | CPU + GPU | facts exist; hand-check kappa recorded | M11 row |
+| 5 | Each arm against its controls | CPU | verdict files exist (PASS or FAIL) | Phase 5 rows |
+| 6 | Selector | – | **not run** (paused, M14) | – |
+| 7 | Freeze, open the test once, evaluate | Mongo + CPU | `outputs/study/test/` exists | `Status: FROZEN` before it starts |
+| 8 | Write-up | – | – | – |
+
+Phase 3 runs before Phase 2 because the power simulation starts from the chosen model's dev recall. 4a and 4b can run in parallel.
+
+## Phase 0. Set up
+
+```
+git checkout methodology-v2            # or main, after this branch is merged
+py -3.13 -m venv .venv                 # Linux: python3.13 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.lock
+.venv/Scripts/python.exe reproduce.py --only env
+.venv/Scripts/python.exe reproduce.py --only tokenizer
+.venv/Scripts/python.exe reproduce.py --only tests
+```
+- **Done when:** `env` passes and `tests` passes.
+- **Decision 1 (group):** do file paths and stack traces pasted into bug reports count as "no code"? If no, drop the report arm. Then set `main_arm: history` in PROTOCOL.md and skip Phase 4a.
+
+## Phase 1. Data
+
+**On the Mongo machine:**
+```
+.venv/Scripts/python.exe 01_data/export_tables.py --csv $METHOD $PILOT     # adds status/resolution/type events
+.venv/Scripts/python.exe 01_data/build_snapshots.py $METHOD $PILOT         # adds the fix-commit columns
+.venv/Scripts/python.exe 01_data/checks/check_rebuild_vs_existing.py <old_dir> <run1_dir> <run2_dir>
+.venv/Scripts/python.exe 01_data/checks/line_label_coverage.py $METHOD
+.venv/Scripts/python.exe 01_data/checksums.py --write
+```
+Check the output:
+- **`data/export/event_fields.csv`** lists the event fields per project. `status` and `resolution` must appear; the script warns if they don't. If the type field has another name, add it to `FIELDS` in `02_llm/open_reports.py`.
+- **The rebuild:** only the two new columns may differ from the hand-labelled release. Any other difference: stop and report.
+- **Line-label coverage:** `outputs/checks/line_label_coverage.csv`. List every project-year marked `LOW` (below 90%) in PROTOCOL.md. A project whose newest years are LOW is flagged, not silently dropped.
+
+Zip `data/processed/` and `data/export/` with the date and put them on the Drive.
+
+**On the CPU machine,** after unzipping:
+```
+.venv/Scripts/python.exe reproduce.py --only data
+.venv/Scripts/python.exe 01_data/checks/project_checks.py          # 12 projects, label_clean
+.venv/Scripts/python.exe 01_data/checks/project_checks.py --label label
+```
+**Report** from `outputs/checks/project_checks.csv` and `project_dates.csv`:
+- dates per group;
+- files per date;
+- positives on oldest and middle dates;
+- buggy rows whose six facts equal a clean row (B4);
+- dev dates where one fix commit makes more than half of the positives (A4).
+
+## Phase 3. Base model and ranking (M4, M6, M7)
+
+```
+.venv/Scripts/python.exe 04_eval/select_base.py --pilot --boot 100     # smoke test, ~20 s
+.venv/Scripts/python.exe 04_eval/select_base.py                        # 12 projects, label_clean, 2000 replicates
+.venv/Scripts/python.exe 04_eval/select_base.py --label label          # sensitivity
+```
+- **What runs:**
+  - 4 learners (`draft`, `small`, `small_pct`, `logreg`) × 3 rankings (`eq1`, `per_line`, `cbs`), on the six facts;
+  - the 7 simple rankings.
+
+  Rolling over each project's middle dates: each date is scored by a model trained on all earlier dates.
+- **What is compared:**
+  - every pair against `draft/eq1`, the draft as it ran (`summary_<label>.csv`; differences are row minus draft);
+  - the choice against every simple ranking (`vs_choice_<label>.csv`; row minus choice).
+- **Choice rule** (printed and saved in `choice_<label>.json`):
+  1. take the best pair;
+  2. keep all pairs whose interval against it includes 0;
+  3. take the simplest of those (logreg < small < small_pct < draft; per_line and eq1 < cbs);
+  4. it must beat every simple ranking with the interval above 0.
+
+  If it does not, the file says so, and the LLM arms are also compared against the best simple ranking (Phase 5 adds that row).
+- **Write in PROTOCOL.md:** `base_learner`, `ranking`, and whether step 4 passed.
+
+## Phase 2. Power and the win rule (M5)
+
+```
+.venv/Scripts/python.exe 04_eval/power.py --pilot --sims 20 --boot 100    # smoke test
+.venv/Scripts/python.exe 04_eval/power.py                                 # 100 simulations, 200 replicates each
+```
+- Simulates 12 projects × 3 test dates from the middle dates, keeping how positives clump into fix commits. The method under test finds each commit's positives with probability p0 + delta; p0 is the chosen model's dev recall.
+- **Output:** `outputs/study/power/power_label_clean.csv`. It gives the power per delta and the smallest delta with power ≥ 0.8, in recall and in files per test date.
+- **Write in PROTOCOL.md:** `win_rule_recall` = that delta, or larger. Never smaller.
+
+## Phase 4a. Report arm (M8): bug reports open on the date → file paths
+
+Skip if decision 1 was "no".
+
+**Step 1: open reports and the go/no-go (CPU).**
+```
+.venv/Scripts/python.exe 02_llm/open_reports.py                       # 12 projects
+.venv/Scripts/python.exe 02_llm/checks/open_report_coverage.py --coverage
+```
+- `data/llm/open_report_states.csv` counts, per project, the reports that were `open`, `closed`, `not_bug`, `not_created` or `status_unknown`. `status_unknown` reports are left out; report how many there are.
+- **GO / NO-GO:** `outputs/study/report_checks/coverage_label_clean.csv` gives the share of dev positives fixed for a report already open on the date.
+  - **≥ 25%: go.**
+  - Below 25%: drop the arm, set `main_arm: history`, and report the number.
+
+**Step 2: candidates and inputs (CPU).**
+```
+.venv/Scripts/python.exe 02_llm/report_inputs.py
+.venv/Scripts/python.exe 02_llm/report_facts.py                       # non-LLM facts only (no answers yet)
+.venv/Scripts/python.exe 02_llm/checks/open_report_coverage.py --candidates
+.venv/Scripts/python.exe 02_llm/run_qwen.py --arm reports --dry-run   # calls and tokens before the GPU run
+```
+- **Candidate recall:** `candidates_label_clean.csv` gives the share of a fix's true files that are among the report's candidates.
+  - If it is below 60%, improve the candidate search (`02_llm/report_candidates.py`) **on dev dates** before the GPU run.
+  - Record the before and after numbers.
+- **Cost:** report the dry-run's number of calls and tokens to the group before the run.
+
+**Step 3: GPU run.** Copy `data/llm/report_inputs.parquet` and `data/tokenizer/` to the GPU machine, then:
+```
+.venv-gpu/bin/python 02_llm/run_qwen.py --arm reports --limit 20      # smoke test; read 5 answers by hand
+.venv-gpu/bin/python 02_llm/run_qwen.py --arm reports
+```
+Zip `data/llm/responses/` and `data/llm/runs/` with the date onto the Drive.
+
+**Step 4: facts and quality (CPU),** after unzipping the responses:
+```
+.venv/Scripts/python.exe 02_llm/run_qwen.py --arm reports             # reads the cache, writes report_answers.parquet
+.venv/Scripts/python.exe 02_llm/report_facts.py                       # now with the LLM facts
+.venv/Scripts/python.exe 02_llm/checks/open_report_coverage.py --quality
+```
+- **Quality:** `quality_label_clean.csv` gives hit@1 and hit@3 (is a true file the top candidate, or in the top 3?) for the LLM's P(F = yes) against the search order. The LLM should beat search. If it doesn't, report it; Phase 5 still runs.
+- **What the LLM answers per report:** `clues` (quoted words), `code_bug` (yes/no), and `F01`…`Fn` (yes/no per candidate). The probabilities come from the logprobs (`llm.value_probs`).
+- **The facts per file and date** (`data/llm/report_facts.parquet`):
+  - `n_reports`;
+  - `report_p_max` and `report_share` (LLM; each pair weighted by P(code_bug), below 0.001 set to 0);
+  - `report_p_sum` (sensitivity check);
+  - `nl_mentioned`, `nl_stack`, `nl_search_top3`, `nl_earlier_commit` (non-LLM).
+
+## Phase 4b. History-text arm (M9): commit type and fix-item facts
+
+**Step 1: inputs (CPU).**
+```
+.venv/Scripts/python.exe 02_llm/build_inputs.py                       # 12 projects; masks every issue key
+.venv/Scripts/python.exe 02_llm/keyword_facts.py
+.venv/Scripts/python.exe 02_llm/run_qwen.py --dry-run
+```
+Check: no issue key is left in the inputs. `02_llm/test_inputs.py` checks the pattern; also spot-check 20 inputs by hand.
+
+**Step 2: hand check (M11; two people, before the full run).** This step is manual and has no script yet.
+- Draw a new sample of 160 items from the 12 projects' **oldest** dates, with seed 42.
+- Two people answer the prompt's questions without seeing the LLM answer.
+- Run the GPU smoke test on the sample, then compute kappa between the two people, and between each person and the LLM.
+- **Rule:** kappa ≥ 0.6 → the prompt is frozen. Otherwise revise it at most twice, each time with a new version, and report both.
+
+Store the sample ids and answers in `hand_labels/`.
+
+**Step 3: GPU run.** Copy `data/llm/inputs.parquet` and `data/tokenizer/`, then:
+```
+.venv-gpu/bin/python 02_llm/run_qwen.py --limit 20
+.venv-gpu/bin/python 02_llm/run_qwen.py
+```
+The new prompt versions (`fix_item` v3, `commit_message` v2) change every request key, so every history input is generated again. Zip the responses onto the Drive.
+
+**Step 4: facts (CPU).**
+```
+.venv/Scripts/python.exe 02_llm/run_qwen.py                           # reads the cache, writes answers.parquet
+.venv/Scripts/python.exe 02_llm/history_facts.py
+```
+The facts per file and date (`data/llm/history_facts.parquet`):
+- `n_commit_items`, `n_fix_items` (counts, no LLM);
+- `llm_type_share_<fix|behavior_change|cleanup|unclear>`;
+- `llm_<high_risk_kind|cause_unclear|partial_fix>_<any|share>`;
+- the same with `kw_` (keyword rule, no LLM).
+
+## Phase 5. Does each arm help? (M12, M13)
+
+```
+.venv/Scripts/python.exe 04_eval/arm_controls.py --arm history --pilot --shuffles 2 --boot 50   # smoke test
+.venv/Scripts/python.exe 04_eval/arm_controls.py --arm history                                 # 40 shuffles
+.venv/Scripts/python.exe 04_eval/arm_controls.py --arm reports
+.venv/Scripts/python.exe 04_eval/arm_controls.py --arm history --label label                   # sensitivity
+.venv/Scripts/python.exe 04_eval/arm_controls.py --arm reports --label label
+```
+- **The setup:** one model for all files, with the Phase-3 learner and ranking (read from PROTOCOL.md, or from the Phase-3 choice file while PROTOCOL.md says `TBD`). It runs rolling over the middle dates of the 12 projects.
+- **The rows:** each row adds columns to the six facts.
+
+  | Row | History arm adds | Report arm adds |
+  |---|---|---|
+  | `base` | – | – |
+  | `counts` | `n_commit_items`, `n_fix_items` | `n_reports` |
+  | `random3` | counts + `rand_1..3` | counts + `rand_1..3` |
+  | `nonllm` | counts + `kw_*` | counts + `nl_*` |
+  | `rounded` | counts + LLM facts rounded to 2 decimals | same |
+  | `llm` | counts + `llm_*` | counts + `report_p_max`, `report_share` |
+  | `llm_sum` | – | counts + `report_p_sum` (sensitivity) |
+  | best simple ranking | only if Phase 3 step 4 failed | same |
+  | `shuffled` × 40 | `llm` with facts shuffled within (date, `n_commit_items` or `n_fix_items`), retrained each time | `llm` with q shuffled among the same report's candidates, re-aggregated and retrained |
+
+- **The comparisons:** `summary_<label>.csv`; differences are **row minus `llm`**, with commit-level 95% intervals.
+- **PASS needs all of:**
+  1. `llm` beats `base`, `counts`, `random3`, `nonllm`, and the best simple ranking if it is listed. That is, each row's interval (row minus llm) is entirely below 0.
+  2. `rounded` still beats `counts` (interval above 0).
+  3. Fewer than 5% of the shuffles reach `llm`'s recall.
+- **Extra analyses:**
+  - history: `within_count_auc_<label>.csv`, the AUC of each fact among files with the same item count (0.5 = nothing beyond the count);
+  - reports: `new_positives_<label>.csv`, recall counting only positives **not** fixed in the previous 12 months.
+- **Output:** `outputs/study/phase5_<arm>/verdict_<label>.json` (PASS/FAIL plus the reasons). A FAIL is reported as a negative result with this table. The arm is still run on the test in Phase 7.
+- **Write in PROTOCOL.md:** both verdicts. If the report arm failed its go/no-go, `main_arm: history`.
+
+## Phase 6. Selector
+
+Not run. It is paused by design (M14, decision 6); no selector or ridge model is trained.
+
+## Phase 7. Freeze and test once
+
+1. **Fill PROTOCOL.md.** Every `TBD` is filled, and the sign-off table lists names and the date. Set `Status: FROZEN`, commit it alone, and tag it: `git tag protocol-frozen`. Push the commit and the tag.
+2. **Test labels, on the Mongo machine,** at the frozen commit:
+   ```
+   .venv/Scripts/python.exe 01_data/build_snapshots.py --open-test $METHOD
+   ```
+   This writes `data/processed/test_labels_<project>.parquet`. The snapshot files keep their newest labels empty. Copy the test-label files to the CPU machine.
+3. **Evaluate, on the CPU machine,** once:
+   ```
+   .venv/Scripts/python.exe 04_eval/evaluate_final.py
+   ```
+   Each project's models are trained on **all** its dev dates (oldest + middle) and score its 3 test dates. The script runs:
+   - the primary label, then the secondary label, on the 12 projects;
+   - then the pilot, on `label`, for each arm whose facts cover the pilot.
+4. **Do not re-run with changed settings.** If something has to change, it is a deviation, reported next to the frozen result.
+
+**What `evaluate_final.py` reports** (`outputs/study/test/`):
+
+| Row | What it is | Why it is reported |
+|---|---|---|
+| `draft` | team LightGBM + Equation 1 | the draft as proposed; shows what M6 + M7 alone changed |
+| `base` | Phase-3 learner + ranking | the reference |
+| `<arm>:llm` | base retrained with the arm's LLM facts (both arms) | the study's question |
+| `<arm>:counts`, `:random3`, `:nonllm`, `:rounded` (`:llm_sum`) | base retrained with each control | whether a gain is the LLM's |
+| `<arm>:shuffled` | `test_shuffles` retrained shuffles; the share ≥ llm is reported | whether the answers' content matters |
+| 7 simple rankings | random, smallest first, largest first, changes_12m (per line), past_fixes (per line) | whether any model is needed |
+
+**What is compared:**
+
+| Comparison | File | Role |
+|---|---|---|
+| `<main_arm>:llm` − `base`: mean recall@20% over the 36 project-dates, commit-level 95% interval | `primary_label_clean.json` (`primary.wins`) | **Primary.** Wins if the difference ≥ `win_rule_recall` and `ci_low` > 0 |
+| `<main_arm>:llm` against its `counts`, `random3`, `nonllm` (and `rounded`), and the shuffle share | `attribution_label_clean_<arm>.csv`, `primary_*.json` (`beats_controls`, `share_of_shuffles_at_least_llm`) | Needed to say the gain is the **LLM's** |
+| Every row − `base` | `summary_label_clean.csv` | secondary: the other arm, draft, simple rankings |
+| Per project | `per_project_label_clean.csv` | secondary |
+| Pooled recall (all positives together) | `summary_*.csv`, column `pooled_recall_20` | secondary |
+| Without dates where one fix commit makes > 50% of positives | `summary_label_clean_no_dominant.csv` | robustness |
+| Everything on `label` | `*_label.*` | sensitivity (M2) |
+| Pilot (manifoldcf, cayenne), `label` | `*_pilot_label.*` | reported separately: its test was opened early |
+
+**Columns in every summary:**
+- `recall_20`: the mean over project-dates; dates with no positive are left out.
+- `pooled_recall_20`, `recall_10`, `recall_30`.
+- `files_read` and `clean_before_first` (the cost side of a ranking).
+- `popt`.
+- `commits_found`: the share of fix commits with at least one file read.
+- `found_files` and `positives`.
+- `diff_vs_ref`, `ci_low`, `ci_high`: the commit-level bootstrap, 2,000 replicates.
+- `wilcoxon_p`, `cliffs_delta`: over the paired project-date values.
+- `grouped_by_commits`: False means the fix-commit columns were missing and the interval treats files as independent; that must be fixed before the test.
+
+## Phase 8. Write-up: what goes into the report
+
+1. **Data:** the 12 projects and the pilot; the Phase 1 tables (dates, files, positives, clumps, identical rows, line-label coverage).
+2. **Base model (dev):** the Phase-3 table: 4 learners × 3 rankings + 7 simple rankings, recall@20% with files read, the choice and the step 4 check. This is the M6 + M7 effect: draft/eq1 against the choice.
+3. **Power:** the power curve and the win rule.
+4. **Report arm:** the go/no-go coverage, candidate recall, LLM against search (hit@1, hit@3), the Phase 5 table, recall on new positives, and the verdict.
+5. **History arm:** the hand-check kappa, the Phase 5 table, the within-count AUC, and the verdict. If it fails, it is reported as a negative result with the reason (files of one commit share their text, D1).
+6. **Test:**
+   - the primary comparison, with its interval and the win rule;
+   - the attribution rows;
+   - every row of the test summary;
+   - per project, pooled, and without dominant dates;
+   - `label`;
+   - the pilot, kept separate.
+7. **Threats to validity:**
+   - the label means "fixed soon" (B3);
+   - Qwen3 may have seen these public projects, a larger risk for the report arm;
+   - the input caps (6,000 tokens for history, 2,500 for reports);
+   - drift;
+   - SmartSHARK link errors;
+   - the pilot test was opened early.
+8. **Deviations:** every entry in `deviations_from_draft.md` from 2026-12-18 on.
+
+## Troubleshooting
+
+| Message | Meaning, what to do |
+|---|---|
+| `... needs PROTOCOL.md frozen` | correct behaviour before Phase 7; do not bypass it |
+| `PROTOCOL.md settings not filled in: [...]` | fill those keys (Phases 2 and 3) |
+| `manifoldcf has no hand line labels (label_clean is always 0)` | the pilot has no hand labels; use `--pilot` (it switches to `label`) |
+| `... has no LLM values for [...]: run the LLM step of this arm first` | that arm's facts were built without answers; run its GPU step and its facts script |
+| `an input has no answer: run run_qwen.py` | the GPU run is incomplete, or the cache zip was not unpacked |
+| `run_qwen.py` exits with code 2 | responses are missing and there is no vLLM here; run it on the GPU machine |
+| `grouped_by_commits` False | snapshots built before methodology-v2; rebuild them (Phase 1) |
+| `WARNING: no 'status' events found` | check `data/export/event_fields.csv` for the field names; adjust `EVENT_FIELDS` / `FIELDS` |
+| `env` stage fails on the Python version | use Python 3.13.1 (`.python-version`) |

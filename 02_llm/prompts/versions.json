@@ -1,0 +1,43 @@
+{
+  "fix_item": {
+    "version": "v3",
+    "sha256": "b62b0c204dbe31bf6f683324ef36f37ac6c8636de10a3dcfc9059b64f6d2ee16",
+    "date": "2026-12-19",
+    "note": "methodology-v2 (M11): quotes before answers under <field>_quote, no placeholder text in the output description",
+    "history": [
+      {
+        "version": "v1",
+        "sha256": "85fe329e397c86a6cc760ef96821f1eb68202d0913390948d16e5fe8470e36bf",
+        "date": "2026-12-13",
+        "note": "first version"
+      },
+      {
+        "version": "v2",
+        "sha256": "0e78a32ccb937f8365165b6efdf5a5ca910b2d3f4cec988976a04518c00cd6ff",
+        "date": "2026-12-13",
+        "note": "null pointers no longer count for high_risk_kind (team decision)"
+      }
+    ]
+  },
+  "commit_message": {
+    "version": "v2",
+    "sha256": "c2041e305d87ade3f91b8ebb821aa113fcd2752a4891dd51f0aa0f97149184cf",
+    "date": "2026-12-19",
+    "note": "methodology-v2 (M9, M11): type only (workaround dropped), quote before the answer, no placeholder text",
+    "history": [
+      {
+        "version": "v1",
+        "sha256": "1cd141f126fa3e36919e74387fe8c1de80c35ce41fe82850ea60cef7697e8123",
+        "date": "2026-12-13",
+        "note": "first version"
+      }
+    ]
+  },
+  "report_files": {
+    "version": "v1",
+    "sha256": "7315f026009a6a64a465257d4a504cdccd094afce443c8ffc06c8432bf73abc6",
+    "date": "2026-12-19",
+    "note": "methodology-v2 (M8): open bug report -> candidate file paths; clues before answers; the schema is cut to F01..Fn per report (llm.report_schema)",
+    "history": []
+  }
+}
