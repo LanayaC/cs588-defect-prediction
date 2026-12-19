@@ -101,3 +101,14 @@ same inputs, prompts and settings reads them by key and gets the same answers.
   `llm_config.json` unchanged. The second set is kept apart in `data/llm/repeatability/`.
 - **Full run (run 20261215T105353Z):** 4,321 new responses in about 7 minutes; with the smoke test,
   4,341/4,341 saved. JSON parsed 100%, every finish reason `stop`, every answer covered.
+
+## Methodology v2: two arms, one cache
+- **History arm:** prompts `fix_item` v3 and `commit_message` v2 (evidence first). Their request keys differ
+  from the draft's, so the whole history arm is generated again: `run_qwen.py` (default `--arm history`).
+- **Report arm:** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
+  - Inputs: `data/llm/report_inputs.parquet`.
+  - Each request's schema keeps only that report's candidates (`F01`...`Fn`), and `max_tokens` is 400
+    (`llm_config.json`, `report_arm`).
+  - Answers: `report_answers.parquet`.
+- Both arms share `data/llm/responses/`. Zip it after each run. The order of the runs, and the checks before
+  them, are in [../PLAN.md](../PLAN.md) (Phases 4a and 4b).

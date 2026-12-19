@@ -41,3 +41,31 @@ Run everything through `reproduce.py` (see the root README), or one stage with, 
 
 Status: prompts written (fix_item v2: null pointers do not count for fact 1; commit_message
 v1); 4,341 inputs built; Qwen not run yet.
+
+## Methodology v2
+The facts table above is the draft's. Methodology-v2 has two LLM arms; see
+[../IMPLEMENTED_METHODOLOGY.md](../IMPLEMENTED_METHODOLOGY.md) (M8-M11) and [../PLAN.md](../PLAN.md) (Phases 4a, 4b).
+
+**History-text arm (M9):** the same items, with new prompt versions (`fix_item` v3 and `commit_message` v2;
+evidence first, no placeholder, the commit prompt asks only the type), and the issue keys of all 12 projects
+masked.
+
+| File | What it does |
+|---|---|
+| `history_facts.py` | Per file and date: item counts, commit-type shares, and any/share of the 3 fix-item facts (values below 0.001 set to 0), plus their keyword versions. Replaces `llm_facts.py` for the new study (kept for the draft). |
+| `keyword_facts.py` | Adds `kw_type`, the frozen keyword rule for commit type (analysis script 17). |
+
+**Open-report arm (M8):** the LLM reads a bug report open on the date plus up to 20 candidate file paths, and says which files a fix would change.
+
+| File | What it does |
+|---|---|
+| `open_reports.py` | Reports open on each date (status, resolution and type rebuilt as of the date from the issue events). |
+| `report_candidates.py` | Candidate files: stack-trace frames, earlier commits on the report, class names, path search (BM25); listed in path order. |
+| `report_inputs.py` | The LLM input per (report, date): the report as of the date (masked, cut at 2,500 tokens), earlier commits, candidates. |
+| `prompts/report_files.txt` | The prompt (v1): `clues`, `code_bug`, `F01`...`F20`; the schema is cut to each report's candidates. |
+| `report_facts.py` | Per file and date: `n_reports`, `report_p_max`, `report_share` (`report_p_sum` as a sensitivity check), and the non-LLM facts `nl_*`. |
+| `checks/open_report_coverage.py` | Go/no-go (coverage), candidate recall, and LLM-against-search quality (hit@1, hit@3). |
+| `test_reports.py` | Tests of the above on made-up data. |
+
+`run_qwen.py --arm reports` runs the report arm through the same response cache; the default arm is the
+history arm.

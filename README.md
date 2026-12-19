@@ -3,24 +3,41 @@
 CS588 course project, Bilkent University (Fall 2026).
 
 We predict which production Java files will receive a validated bug fix in the
-next 6 months. A LightGBM model scores every file; then, under a fixed budget,
-an LLM reads the history of only 10% of files and turns it into extra features.
-We test whether this improves recall at 20% of lines of code.
+next 6 months, and test whether facts that an LLM reads from project text (no code)
+improve recall at 20% of lines of code.
+
+**Methodology v2 (December 2026).** After the pilot (manifoldcf, cayenne), the method was revised:
+- the test is now the 12 hand-labelled projects, on `label_clean`;
+- the base model is smaller, with a score-per-line ranking;
+- evaluation is rolling, with commit-level intervals and simple baselines;
+- one model on all files replaces the swap rules;
+- the main LLM arm reads bug reports open on the date and the candidate file paths;
+- every LLM gain must beat a set of controls;
+- the selector is paused.
+
+| Read | For |
+|---|---|
+| [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) | what changed, why, and where in the code |
+| [PLAN.md](PLAN.md) | how to run every phase, what is compared and what is reported |
+| [PROTOCOL.md](PROTOCOL.md) | the decisions frozen before the test (the test code refuses to run until then) |
+| [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md) | the weak points and the evidence behind every change |
 
 ## Status
-- Data prepared and checked.
-- Base model evaluated on the middle dates.
-- LLM step prepared (fix_item prompt v2, commit_message v1; 4,341 inputs); Qwen not run yet.
-- The newest 3 dates (final test) are still closed.
+- Data: 21 projects built with hand-labelled bug-fix lines (`hand-labelled-data`); 12 are used for the method.
+- Pilot (draft method): base model, LLM history facts, selectors and the pilot final test were run; the pilot
+  test was opened on 2026-12-15 (`deviations_from_draft.md` D6).
+- Methodology v2: code and tests done, checked end to end on the pilot. Next: the Phase 1 rebuild and
+  re-export, then Phases 2-5 on the 12 projects (PLAN.md). Their newest 3 dates are still closed.
 
 ## Folders
 | Folder | What it is for |
 |---|---|
-| `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts |
-| `02_llm/` | Prompts and scripts for the LLM history features |
-| `03_models/` | Base model, 2 selectors, 2 re-scoring models |
-| `04_eval/` | Methods A/B/C, baselines, placebo, recall at 20% LOC |
-| `hand_labels/` | The 20-file manual check of LLM answers |
+| `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts; `checks/` for the data checks |
+| `02_llm/` | Prompts and scripts for the two LLM arms: history text (M9) and open bug reports (M8) |
+| `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
+| `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/7 runners; the draft's evaluation scripts |
+| `hand_labels/` | The manual checks of LLM answers |
+| `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
 
 ## How to reproduce
 All commands run from the repo root. Windows paths are shown; elsewhere use
@@ -73,8 +90,19 @@ To rebuild from the SmartSHARK dump instead:
 | `llm-inputs` | `02_llm/build_inputs.py` | `data/llm/inputs.parquet`, `input_map.parquet` |
 | `keyword-facts` | `02_llm/keyword_facts.py` | `data/llm/keyword_facts.parquet` |
 | `llm-run` | `02_llm/run_qwen.py`: reads saved responses; generates only missing ones (GPU) | `data/llm/responses/`, `answers.parquet` |
+| `project-checks` | `01_data/checks/project_checks.py` (Phase 1) | `outputs/checks/` |
+| `select-base` | `04_eval/select_base.py` (Phase 3) | `outputs/study/phase3/` |
+| `power` | `04_eval/power.py` (Phase 2) | `outputs/study/power/` |
+| `history-facts` | `02_llm/history_facts.py` | `data/llm/history_facts.parquet` |
+| `open-reports` | `02_llm/open_reports.py` | `data/llm/open_reports.parquet` |
+| `report-coverage` | `02_llm/checks/open_report_coverage.py --coverage` (go/no-go of the report arm) | `outputs/study/report_checks/` |
+| `report-inputs` | `report_inputs.py`, `report_facts.py`, candidate recall | `data/llm/report_*.parquet` |
+| `report-run` | `run_qwen.py --arm reports`, `report_facts.py`, localisation quality | `data/llm/report_answers.parquet`, `report_facts.parquet` |
+| `arm-history`, `arm-reports` | `04_eval/arm_controls.py` (Phase 5) | `outputs/study/phase5_<arm>/` |
+| `final-test` | `04_eval/evaluate_final.py` (Phase 7; refuses unless PROTOCOL.md is frozen) | `outputs/study/test/` |
 
-`llm-run` exits with code 2 until every LLM response is saved.
+`llm-run` and `report-run` exit with code 2 until every LLM response is saved. The full order, with the
+machines, inputs and go/no-go checks, is in [PLAN.md](PLAN.md).
 
 ### 4. LLM step (GPU machine, Linux)
 ```
@@ -94,9 +122,11 @@ of calling the model.
 ### Random seeds (`seeds.py`)
 | Seed | Value | Used by |
 |---|---|---|
-| LightGBM | 42 | `03_models/base_model.py` |
-| Random baseline | 42 | `04_eval/evaluate_base.py` (20 repeats) |
-| Bootstrap | 42 | `04_eval` paired bootstrap (not written yet) |
+| LightGBM | 42 | `03_models/base_model.py`, `03_models/learners.py` |
+| Random baseline | 42 | `04_eval/evaluate_base.py` (20 repeats), `04_eval/harness.py` (random ranking and tie-breaks) |
+| Bootstrap | 42 | `04_eval/stats.py` commit-level bootstrap |
+| Power | 42 | `04_eval/power.py` simulations |
+| Controls | 42 | `04_eval/arm_controls.py`, `evaluate_final.py`: random columns and shuffles |
 | C2 sample | 42 | `01_data/eda/06_manual_inputs.py` |
 | EDA random / lineage sample | 42 / 7 | `01_data/eda/03_snapshot_eda.py`, `04_lineage_check.py` |
 | Keyword examples | 42 | `02_llm/keyword_counts.py` |

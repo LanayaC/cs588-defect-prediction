@@ -167,3 +167,24 @@ made on the oldest and middle dates only, before the freeze; the newest 3 dates 
   either project under any rule. On manifoldcf C beats A by about 8 points but the placebo does as well or better, which
   is the draft's outcome 3 ("not the LLM's reading"); re-scoring with recent-commit history (A, B) lowers recall there
   below no LLM at all. On cayenne all methods are within 1 point of each other.
+
+## Methodology v2 (decided 2026-12-18 to 2026-12-19, after the pilot test was opened)
+All of the changes below were decided **after** the pilot test (manifoldcf, cayenne) was opened on 2026-12-15 (D6). This is why the test moves to the 12 hand-labelled projects, whose newest dates are still closed. Every choice below was made on development dates only.
+
+The full list, with the old and new method and the reason for each, is in `IMPLEMENTED_METHODOLOGY.md`. The evidence is in `analysis_2026-12-16/IMPLEMENTATION_PLAN.md`.
+
+| # | Draft / pilot | Methodology v2 | Change |
+|---|---|---|---|
+| V1 | Test: newest 3 dates of manifoldcf and cayenne | Newest 3 dates of the 12 method projects; the pilot is reported separately | M1 |
+| V2 | Label `label` | `label_clean` (primary), `label` (sensitivity) | M2 |
+| V3 | One split, pooled recall, file bootstrap, smaller-file tie-break | Rolling over middle dates, mean over project-dates, commit-level bootstrap, random tie-break | M3 |
+| V4 | Baselines: random, placebo | 7 simple rankings on every date | M4 |
+| V5 | Win rule 2 points; C vs A and placebo; 3 rules × 6 comparisons | Win rule from a power simulation; one primary comparison in `PROTOCOL.md`, frozen before the test | M5 |
+| V6 | LightGBM 200 trees, 31 leaves; Equation 1 | Candidates chosen on dev dates (small LightGBM with early stopping, logistic regression, percentiles); score per line, Equation 1 and classify-before-sort compared | M6, M7 |
+| V7 | LLM reads file histories (D2) | Main arm: bug reports open on the date + candidate file paths; history text is a second arm | M8, M9 |
+| V8 | Facts are sums of probabilities (**D4 withdrawn**) | any/share per file; values below 0.001 set to 0; sums as a sensitivity check only | M10 |
+| V9 | Answer before evidence; pilot keys masked | Evidence first (`fix_item` v3, `commit_message` v2, `report_files` v1); keys of all 12 projects masked | M11 |
+| V10 | Re-scoring models + swap rules (**O2 withdrawn**) | One model on all files; LLM facts are extra columns | M12 |
+| V11 | Control model; placebo not retrained (D5) | Counts, random columns, non-LLM version, rounded facts, retrained shuffles | M13 |
+| V12 | Ridge selectors A/B/C, 10% of files (**O1 withdrawn**) | Paused; no selector is trained unless an arm passes Phase 5 | M14 |
+| V13 | Hand check after the full run (D3) | Back to the draft's order: hand check before the full run, for the new prompt versions | M11 |

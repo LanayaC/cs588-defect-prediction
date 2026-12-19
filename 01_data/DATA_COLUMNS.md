@@ -1,7 +1,7 @@
 # Columns of the snapshot files
 
 One file per project: `snapshots_<project>.parquet` (and `.csv` in the release folder). One row = one
-production Java file on one prediction date. 26 columns, in file order. "Before d" means strictly before
+production Java file on one prediction date. 28 columns, in file order (26 before methodology-v2). "Before d" means strictly before
 the prediction date d (00:00 UTC); all times are commit (committer) times in UTC.
 
 | Column | Type | Meaning |
@@ -31,7 +31,13 @@ the prediction date d (00:00 UTC); all times are commit (committer) times in UTC
 | `label` | int (0/1, empty on newest) | 1 if a validated bug-fix commit changed the file (or the name it was renamed to) in the 6 months from d. Empty on the 3 newest dates. |
 | `label_clean` | int (0/1, empty on newest) | 1 if such a fix commit has at least one hand-labelled bug-fix line in this file that is not a `package` or `import` statement. Always 0 for manifoldcf and cayenne (no hand labels). Empty on the 3 newest dates. |
 | `label_clean_checked` | bool (empty on newest) | False if `label` = 1 and `label_clean` = 0 and at least one of the fixes has no hand line labels for this file, so its 0 is not checked by hand. True otherwise. Empty on the 3 newest dates. |
+| `label_fix_commits` | list of text (empty list on newest) | SmartSHARK commit ids of the validated bug-fix commits that make `label` = 1 (sorted; empty when `label` = 0). Since methodology-v2: the commit-level intervals resample these (`04_eval/stats.py`). |
+| `label_clean_fix_commits` | list of text (empty list on newest) | The same for `label_clean`: only fix commits with a hand-labelled bug-fix line in this file. |
 | `snapshot_commit` | text | Git hash of the mainline commit whose files make up date d. |
 
 Commits counted everywhere are non-merge commits reachable from the main branch. A "validated bug-fix commit"
 is one with `labels.validated_bugfix = True` in SmartSHARK. The full rules are in `DATA_RULES.md`.
+
+The test labels of the newest 3 dates are never written into the snapshot files. After `PROTOCOL.md` is frozen,
+`build_snapshots.py --open-test` writes them to a separate file, `test_labels_<project>.parquet`
+(columns project, date, path, file_id, label, label_clean, label_clean_checked and the two fix-commit lists).
