@@ -26,13 +26,13 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 |---|---|---|---|---|
 | M1 | Test set | newest 3 dates of manifoldcf and cayenne (already opened) | newest 3 dates of the **12 hand-labelled projects**; manifoldcf and cayenne are the pilot | Done |
 | M2 | Label | `label` (any change by a fix commit) | **`label_clean`** (a hand-labelled bug-fix line changed the file); `label` as a sensitivity check | Done |
-| M3 | Evaluation | one split, pooled recall, file bootstrap, ties broken by smaller file | **rolling** (each date trained on all earlier dates), mean over project-dates, **commit-level** intervals, **random tie-break**, more metrics | Done (commit grouping needs the rebuild) |
+| M3 | Evaluation | one split, pooled recall, file bootstrap, ties broken by smaller file | **rolling** (each date trained on all earlier dates of the same project), mean over project-dates, **commit-level** intervals, **random tie-break**, more metrics | Done (commit grouping needs the rebuild) |
 | M4 | Baselines | random and the placebo | **7 simple rankings** on every date | Done |
 | M5 | Win rule | 2 points of recall, 6 comparisons | rule from a **power simulation**; **one primary comparison** in PROTOCOL.md; test guarded until frozen | Done (rule still TBD) |
-| M6 | Base model | LightGBM, 200 trees, 31 leaves | candidates: **small LightGBM with early stopping**, **logistic regression**, small LightGBM on percentiles; draft kept | Done |
+| M6 | Base model | LightGBM, 200 trees, 31 leaves | candidates: **small LightGBM with early stopping**, **logistic regression**, small LightGBM on percentiles; draft kept | Done; the group chose **small LightGBM + Equation 1** (2026-12-19, V16) |
 | M7 | Ranking | Equation 1 | **score per line**, Equation 1 and **classify-before-sort** compared | Done |
 | M8 | Open-report arm | – | bug reports open on the date + up to 20 candidate file paths | **Not run** in this study (time); code kept |
-| M9 | History-text arm (**the main arm**) | 6 facts, summed | redone: **commit-type shares** + 3 fix-item facts; workaround, revert and unlinked fix dropped | Done (needs a GPU re-run, or the hosted backend) |
+| M9 | History-text arm (**the main arm**) | 6 facts, summed | redone: **commit-type shares** + 3 fix-item facts; workaround, revert and unlinked fix dropped | Done; run on the 12 projects with hosted answers (2026-12-19): **FAIL** (provisional: the study's model is Qwen3-8B) |
 | M10 | Fact form | sums of probabilities | **any** (max) and **share** (mean); values below 0.001 set to 0 | Done |
 | M11 | Prompts and masking | answer before evidence, "quote" placeholder, pilot keys only | **evidence first**, no placeholder, **all 12 projects' keys masked** | Done (hand check not done) |
 | M12 | Re-scoring | 2 re-scoring models + swap rules | **one model on all files**; LLM facts are extra columns (0 if none) | Done |
@@ -70,6 +70,7 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - ties broken by smaller file.
 - **Now:**
   - **Rolling:** each middle date is scored by a model trained on *all earlier* dates. This is safe: a label covers the 6 months after its date, so it is fully known on the next date.
+  - **Each project's models are trained on that project's own dates only** (`training: per_project` in PROTOCOL.md). A second mode, `--training all_projects` (one model trained on the dev rows of all 12 projects dated before the evaluated date, shared by every project), exists only for a check and is not the study's setting (M6, M9). Code: `--training` and `--out` in `04_eval/study.py` (`training_rows`), `harness.evaluate(train_df=..., fit_cache=...)`, `budget.evaluate_budgets`, `arm_controls.shuffled_recall`, `evaluate_final.fixed_training` (in that mode, no test row of any project would enter the pool).
   - **Unit:** the (project, date). Results are means over project-dates; pooled recall is also reported.
   - **Intervals:** a commit-level bootstrap. It resamples dates within each project, then fix commits within each date. A file fixed by k commits counts 1/k through each of them.
   - **Tests:** the Wilcoxon signed-rank test (exact up to 50 pairs) and Cliff's delta over project-dates.
@@ -113,6 +114,7 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
 - **Why:** 2 points was less than one manifoldcf file (A5). Many comparisons on few positives make one look good by chance (A3, G3).
 - **Code:** `04_eval/power.py`, `protocol.py`, `PROTOCOL.md`.
 - **Pilot run (dev dates, old label):** the smallest detectable difference was 0.10 recall (about 1.5 files per date). This is only a check that the code runs. The real value comes from the 12 projects.
+- **12 projects (2026-12-19), and a flaw:** the simulation gives 0.04 (reference recall 0.287, small LightGBM + Equation 1), but it overstates the power. The simulated new method finds every positive the reference finds (the same random draw per fix commit), so its difference can never be negative; real rankings also lose files (`llm` is worse than `base` on 18 of 88 dev dates). As a rough guide, the dev interval of `llm` − `base` (±0.041 over 88 dates) gives about 0.09 for 36 test dates (with logistic regression + per line as the base: ±0.058, about 0.13). `power.py` must be fixed before `win_rule_recall` is set (PLAN.md, step 4).
 
 ### M6. Base model: smaller, regularised candidates
 - **Before:** LightGBM with 200 trees, 31 leaves, at least 20 files per leaf and no early stopping. It memorises: AUC 0.98 on training files against 0.74 and 0.67 on dev dates (C1).
@@ -164,13 +166,20 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - **No pair is clearly better than the report's setup** (draft + Equation 1): every interval against it includes 0.
   - **LightGBM against logistic regression:** with the same ranking, the report's LightGBM is ahead on all three rankings pooled, and with per line on 8 of the 12 projects. None of these differences is clear.
   - **A simple ranking does best:** past fixes, 0.314 with 23 files per date, is ahead of every learned pair pooled (+0.056 against the report's setup, −0.006 to +0.118). On 8 of the 12 projects the best simple ranking beats the best learned pair.
-  - **The Phase 3 rule picks logistic regression + per line again:** 10 of the 12 pairs are "as good as the best", so the simplicity order decides. The choice is 0.056 below the best (−0.126 to +0.014), reads 126 files per date against 19 for small + Equation 1, and beats none of the 7 simple rankings with an interval above 0, not even random (0.197). The group should settle the base model before freezing PROTOCOL.md.
+  - **The Phase 3 rule picks logistic regression + per line again:** 10 of the 12 pairs are "as good as the best", so the simplicity order decides. The rule's pick is 0.056 below the best (−0.126 to +0.014), reads 126 files per date against 19 for small + Equation 1, and beats none of the 7 simple rankings with an interval above 0, not even random (0.197).
+  - **The group chose small LightGBM + Equation 1 instead (2026-12-19; deviation V16; `base_learner: small`, `ranking: eq1` in PROTOCOL.md).** Why:
+    - with 10 of 12 pairs "as good", the rule came down to "take the simplest"; logistic regression + per line was in that set only because its results vary more from date to date (logistic regression + Equation 1, at 0.236, was not);
+    - small + Equation 1 is the best pair on the main metric, reads about 19 files per date instead of 126, and has a much higher average precision (0.184 against 0.043);
+    - it clearly beats random (+0.090), smallest first (+0.096) and largest first (+0.110); it does not clearly beat the change and past-fix rankings, and past fixes is 0.025 ahead of it (−0.028 to +0.079), so the `llm` row must also beat past fixes.
+  - **Against it:** its lead over the rule's pick is not clear (+0.056, −0.014 to +0.126), it comes mostly from commons-jcs and commons-vfs, and it is behind on ant-ivy, commons-math and commons-net. The best of 12 pairs is also likely to be a little lucky.
+  - The decision was made on Phase 3 results, after the history arm had been run with the rule's pick (which failed); both runs are reported (M9).
+  - `select_base.py` now writes both: `rule_choice` (the rule's pick) and `choice` (the pair from PROTOCOL.md), and checks step 4 for the pair used; `arm_controls.py` refuses a Phase 3 file written for another base.
   - **Shared models:** each learner fit once per project on all its dev dates (what the final test would use), saved as LightGBM text files and logistic-regression JSON with a manifest per project, a README, in `release_2026-12-19/base_models/` (committed on purpose; a zip is also written to `outputs/base_models/`). `select_base.py`'s choice file is not changed by this run.
 - **One model for all 12 projects (2026-12-19; dev dates, `label_clean`; `04_eval/pooled_training.py`):** the same learners, rankings, dates and tie-breaks, but the model of date d is trained on the dev rows of all 12 projects dated before d (up to 66,485 rows and 1,780 positives) instead of the project's own rows.
   - **LightGBM does not change:** every interval includes 0 (the report's setup 0.255 → 0.252).
   - **Logistic regression + per line gains:** 0.231 → 0.297, +0.066 (+0.012 to +0.120), Wilcoxon p 0.007; better on 10 of the 12 projects. This is 1 of 12 comparisons, so one interval above 0 could be chance.
   - **A project unlike the others can lose:** giraph, the largest, falls from 0.521 to 0.125 with the report's setup.
-  - Not adopted: it is a check. Using it in the study is a group decision and a deviation (PLAN.md, "Still to do").
+  - Not adopted: it is a check. Each project keeps its own models (`training: per_project`). The LLM arm was also run this way on 2026-12-19, as a check (M9).
 - **Why the best model changes from project to project:** mostly noise. A project-date has 4 to 15 positives, and the best of the 12 pairs on one half of a project's dates is the best on the other half only 17% of the time (chance 8%; `release_2026-12-19/analysis/winner_stability.txt`).
 
 ### M7. Ranking: score per line, with Equation 1 still reported
@@ -205,7 +214,7 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - **The label asks this.** A positive is a file that gets a fix in the next 6 months, and many of those fixes answer reports that are already open.
   - **It is file-specific,** unlike history text.
   - **It is information the six facts don't have.**
-  - **It needs no code:** paths and pasted stack traces only, subject to decision 1 in PROTOCOL.md.
+  - **It needs no code:** paths and pasted stack traces only, which the group decided are not code (decision 1, 2026-12-19).
 - **The steps and their code:**
 
   | Step | Code | Notes |
@@ -248,6 +257,20 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - None of the 40 shuffles reaches llm (mean 0.297, max 0.359). So the real answers do more than three extra columns of noise; the gain is just too small for 18 project-dates (the smallest detectable difference here is 0.12).
   - By project: commons-math 0.389 → 0.420, wss4j 0.226 → 0.327. Most of the gain is wss4j.
   - Among files with the same number of items: "fix" share 0.55 (keyword version 0.52), "cleanup" share 0.46, high-risk kind 0.53, partial fix 0.44, cause unclear 0.51.
+- **All 12 method projects (2026-12-19; dev dates, `label_clean`, 88 project-dates, file-level intervals; each project's own models; hosted Qwen3.5-9B, 14,491 answers, run `openrouter-20261219T144828Z`, $0.51 for the 9,627 new ones; no hand check yet):** **FAIL**.
+  - **Provisional:** the study's model is Qwen3-8B (group decision 2026-12-19); this run is redone with its answers.
+  - Every model row is small LightGBM + Equation 1, the group's base (M6), refit for each project and date.
+  - llm 0.289 against base 0.287: +0.003 (−0.040 to +0.042). counts 0.287, random3 0.263, keyword version 0.277, rounded 0.298, past fixes 0.313 (llm −0.021, −0.082 to +0.038). llm clearly beats none of them.
+  - 5.0% of the 40 shuffles reach llm (mean 0.264, max 0.299); the rule needs fewer than 5%.
+  - counts equals base: the item counts repeat `changes_12m` and `past_fixes` (equal in 97% and 99% of rows on commons-math; rank correlation 1.0), so a tree makes the same splits.
+  - By date: llm better on 25, tied on 45, worse on 18. By project: llm ahead on 7 of 12, by at most 0.077 (wss4j, parquet-mr); commons-net and opennlp lose most (−0.046).
+  - At the top of the list llm is worse: recall at 10% 0.126 against 0.175; average precision 0.160 against 0.184.
+  - Among files with the same number of items (independent of the base): "fix" share 0.540 (keyword 0.516), "cleanup" share 0.456, every fix-item fact 0.48–0.51.
+  - **Sensitivity, `label`:** llm 0.257 against base 0.281 (−0.024, −0.069 to +0.018); 47.5% of the shuffles reach llm; past fixes clearly ahead of llm (+0.055, +0.005 to +0.109). FAIL.
+  - **The earlier run with the rule's pick as the base** (logistic regression + per line; `12_projects_base_logreg_per_line/`): llm 0.260 against base 0.231, +0.029 (−0.029 to +0.086); 2.5% of the shuffles reach llm; past fixes 0.314 (llm −0.050, −0.125 to +0.023); the largest gains where that base was very weak (commons-jcs 0.064 → 0.215, commons-vfs 0.083 → 0.233, giraph 0.088 → 0.199). On `label` +0.004. FAIL. Its llm (0.260) stays below small + Equation 1 without the LLM (0.287).
+  - **Check, not the study's setting: one model for all 12 projects** (`--training all_projects`; logistic regression + per line, the best pair there): base 0.297, llm 0.283 (−0.014, −0.059 to +0.029), 32.5% of the shuffles reach llm; FAIL.
+  - **Together:** the LLM facts mostly make up for a weak base model. A stronger base without the LLM, small + Equation 1 per project (0.287) or logistic regression trained on all projects (0.297), is level with or above every row with the LLM facts.
+  - Tables: `release_2026-12-19/history_arm/12_projects/`, `12_projects_base_logreg_per_line/` and `12_projects_check_one_model_for_all/`; the release README, section 5.
 
 ### M10. Facts as "any" and "share", near-zero set to 0
 - **Before:** sums of answer probabilities (deviation D4).
@@ -337,6 +360,12 @@ This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](anal
   - The models are logistic regression + per line (the Phase 3 choice); top picking uses that model's raw base score.
   - Top / random: 5% 0.331 / 0.295 (+0.036, −0.021 to +0.105); 10% 0.315 / 0.294 (+0.021, −0.033 to +0.081); 20% 0.344 / 0.300 (+0.044, −0.020 to +0.115); 50% 0.357 / 0.334 (+0.023, −0.031 to +0.082); 100% 0.373 (llm). counts is 0.296.
   - Items read, top against random: 274 vs 106 at 5%, 478 vs 216 at 10%, 772 vs 437 at 20%, 1,351 vs 1,087 at 50%, of 1,841 at 100%. At 20%, top reads 42% of the items.
+- **All 12 method projects (2026-12-19; each project's own models, small LightGBM + Equation 1, hosted answers, provisional):** top picking is ahead of random picking at every budget, but no interval lies above 0.
+  - Top / random: 5% 0.282 / 0.278 (+0.005, −0.030 to +0.040); 10% 0.292 / 0.272 (+0.020, −0.012 to +0.052, Wilcoxon p 0.006); 20% 0.291 / 0.269 (+0.022, −0.008 to +0.050); 50% 0.289 / 0.275 (+0.015, −0.001 to +0.031); 100% 0.289 (llm). base and counts are 0.287.
+  - Every point is within 0.02 of base.
+  - Items read, top against random: 133 vs 55 at 5%, 227 vs 113 at 10%, 372 vs 227 at 20%, 643 vs 554 at 50%, of 818 at 100%.
+  - With the rule's pick (logistic regression + per line) as the base: top / random at 20% 0.270 / 0.235 (+0.036, −0.004 to +0.077); 100% 0.260; base 0.231.
+  - Check with one model for all projects: top and random level at every budget (−0.016 to +0.007), all below that base (0.297).
 - **Code:** `04_eval/budget.py` (dev run and the functions), `04_eval/evaluate_final.py` (`run_budgets`, on the test dates), `reproduce.py` stage `budget`, settings `budgets` and `budget_draws` in PROTOCOL.md.
 - `03_models/selector.py` and `rescore_model.py` stay only to reproduce the draft results.
 
@@ -345,8 +374,8 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 
 ## 3. What did not change
 - **Data rules:** snapshot dates, file selection, the six facts and the label rules (`01_data/DATA_RULES.md`). The rebuild only **adds** the two fix-commit columns; `check_rebuild_vs_existing.py` checks that everything else is identical.
-- **LLM setup:** Qwen3-8B-AWQ at the pinned revision, vLLM 0.35.0, greedy decoding and the response cache. Probabilities still come from logprobs (`llm.value_probs`).
-- **LLM backend for machines without a GPU (added 2026-12-19):** `02_llm/run_openrouter.py` sends the same inputs, prompts and schemas to one fixed OpenRouter provider (`02_llm/llm_config_openrouter.json`: `qwen/qwen3.5-9b`, `primeintellect/bf16`, thinking off, temperature 0, top-20 logprobs). It writes the same `answers.parquet`, so everything after it runs unchanged. **It is not the pinned model** (another model, a hosted server, no seed), so results from it are a deviation and must be reported as such. The API key is read from `OPENROUTER_API_KEY` and is never saved.
+- **LLM setup:** Qwen3-8B-AWQ at the pinned revision, vLLM 0.35.0, greedy decoding and the response cache. Probabilities still come from logprobs (`llm.value_probs`). **The study's answers come from this model (group decision 2026-12-19).**
+- **LLM backend for machines without a GPU (added 2026-12-19):** `02_llm/run_openrouter.py` sends the same inputs, prompts and schemas to one fixed OpenRouter provider (`02_llm/llm_config_openrouter.json`: `qwen/qwen3.5-9b`, `primeintellect/bf16`, thinking off, temperature 0, top-20 logprobs). It writes the same `answers.parquet`, so everything after it runs unchanged. **It is not the pinned model** (another model, a hosted server, no seed), so results from it are a deviation and must be reported as such. Every LLM result of 2026-12-19 used it and is provisional. The API key is read from `OPENROUTER_API_KEY` and is never saved.
 - **The history-arm inputs:** the same items, except the wider masking.
 - **The draft scripts:** `base_model.py`, `evaluate_base.py`, `rescore_model.py`, `selector.py`, `final_labels.py`, `final_test.py` and `llm_facts.py` still run unchanged, so the draft results stay reproducible.
 - **Seeds:** in `seeds.py`. Three were added: `POWER`, `CONTROLS` and `BUDGET`.
@@ -378,7 +407,7 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 | Python 3.13.1 | The local `.venv` on this machine was made with 3.14.0 (the only Python installed) | The code runs on both. The `env` stage and `test_repro.py`'s version test fail on 3.14, as they should; use 3.13.1 for the real runs |
 
 ## 6. How it was checked
-- **Unit tests:** `04_eval/test_study.py` (30 tests) and `02_llm/test_reports.py` (20 tests), both on made-up data. `02_llm/test_llm.py` (11 tests) was updated to the new prompt layouts, keeps a test that the draft answers still parse, and tests the hosted backend's answer positions. They cover:
+- **Unit tests:** `04_eval/test_study.py` (39 tests) and `02_llm/test_reports.py` (20 tests), both on made-up data. `02_llm/test_llm.py` (11 tests) was updated to the new prompt layouts, keeps a test that the draft answers still parse, and tests the hosted backend's answer positions. They cover:
   - Popt and the tie rule;
   - the bootstrap's point estimate and its degenerate cases;
   - the exact Wilcoxon test;
@@ -391,12 +420,14 @@ Fix recency, design-pattern roles from class names, and history signals that rea
   - stack frames and class names;
   - masking;
   - saving and reloading every learner (the same scores), and the README's numpy-only recipe for logistic regression;
-  - the budget step: how many files a budget reads, top picking and its tie rule, seeded random picking, the fallback to the `counts` model for hidden answers, and that a budget covering every readable file gives exactly the `llm` row.
-- **Whole suite (2026-12-19):** 128 tests; 126 pass. The two failures are expected on this machine: the Python-version check (the venv uses 3.14), and the checksum list, because the two hand-labelled release snapshots (commons-math, wss4j) were copied into `data/processed/` for a dev run and are not in the pinned list.
+  - the budget step: how many files a budget reads, top picking and its tie rule, seeded random picking, the fallback to the `counts` model for hidden answers, and that a budget covering every readable file gives exactly the `llm` row;
+  - one model for all projects: the `training` setting and `--training`; a model cache is refused without a shared pool; each date's model is fit once and sees only earlier rows of every project (rolling, budget curves); each shuffle retrains on the shuffled pool; the test pool holds no test row and ends before each project's first test date;
+  - the base model: the group's pair from PROTOCOL.md replaces the rule's pick and must be a candidate; the history arm takes the past-fixes row only from a Phase 3 file written for its own base.
+- **Whole suite (2026-12-19):** 137 tests; 135 pass. The two failures are expected on this machine: the Python-version check (the venv uses 3.14), and the checksum list, because the two hand-labelled release snapshots (commons-math, wss4j) were copied into `data/processed/` for a dev run and are not in the pinned list.
 - **End-to-end runs on the pilot data** (dev dates; the test runner with the freeze guard bypassed in a scratch script and made-up settings, nothing committed): `select_base.py`, `power.py`, `project_checks.py`, `history_facts.py`, `arm_controls.py --arm history`, `budget.py` and `evaluate_final.py`. On 2026-12-19 the history arm was rerun with the new prompts through `run_openrouter.py` (4,341 inputs, $0.23, no failures, every answer valid JSON with the evidence first).
 - **On commons-math and wss4j (release of 2026-12-17, `label_clean`, dev dates):** `select_base.py` and `power.py`; then, with the text export of 2026-12-19, `build_inputs.py`, `keyword_facts.py`, `run_openrouter.py` (4,851 inputs, $0.23, no failures, every answer valid JSON with the evidence first), `history_facts.py`, `arm_controls.py --arm history` and `budget.py`. Results are under M9 and M14. The release has no fix-commit columns, so every interval of these runs is file-level; the printed headers now say which level was used.
-- **On the 12 method projects (release of 2026-12-17, `label_clean`, dev dates):** `base_models.py` and `pooled_training.py` (results under M6). Every table of 2026-12-19 is in `release_2026-12-19/`.
-- **Not yet run on real data:** the history arm on the other 10 projects. PLAN.md lists the order.
+- **On the 12 method projects (release of 2026-12-17, `label_clean`, dev dates):** `base_models.py` and `pooled_training.py` (results under M6); then `select_base.py`, `power.py`, `arm_controls.py --arm history` (both labels) and `budget.py`, first with the rule's pick and then with small LightGBM + Equation 1 (results under M9 and M14). The Phase 3 tables of every rerun are identical to the first. Every table of 2026-12-19 is in `release_2026-12-19/`.
+- **On the 12 method projects (2026-12-19; each project's own models):** `select_base.py` (both labels), `power.py`, `run_openrouter.py` (9,627 new requests, $0.51, no failures), `history_facts.py`, `arm_controls.py --arm history` (both labels) and `budget.py`; as a check, the same with one model for all projects. A rerun of the per-project Phase 3 with the new code gave the released tables exactly (12 projects, `label_clean`). Results under M5, M6, M9 and M14.
 - **Never run, by decision:** the report arm (M8). Its scripts were only unit-tested; the one number from real data is the pilot upper bound under M8.
 
 ## 7. Files

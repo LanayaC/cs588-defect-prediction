@@ -1,0 +1,33 @@
+{
+ "arm": "history",
+ "label": "label",
+ "learner": "logreg",
+ "ranking": "per_line",
+ "training": "all_projects",
+ "projects": [
+  "ant-ivy",
+  "commons-math",
+  "wss4j",
+  "commons-configuration",
+  "commons-vfs",
+  "opennlp",
+  "commons-compress",
+  "parquet-mr",
+  "giraph",
+  "commons-jcs",
+  "commons-net",
+  "santuario-java"
+ ],
+ "llm_recall_20": 0.27723414406575303,
+ "beats": {
+  "base": false,
+  "counts": false,
+  "random3": false,
+  "nonllm": false,
+  "past_fixes": false
+ },
+ "rounded_still_beats_counts": false,
+ "share_of_shuffles_at_least_llm": 0.675,
+ "shuffles": 40,
+ "pass": false
+}

@@ -14,8 +14,9 @@ The scripts read this block. Use one `key: value` per line; text after `#` is a 
 label: label_clean            # primary label (M2)
 secondary_label: label        # the looser draft label, reported as a sensitivity check (M2)
 projects: method              # the 12 method projects in 01_data/eda/common.py METHOD_PROJECTS (M1)
-base_learner: TBD             # Phase 3 (04_eval/select_base.py): logreg | small | small_pct | draft
-ranking: TBD                  # Phase 3: per_line | eq1 | cbs
+base_learner: small           # Phase 3: small LightGBM, the best on the dev dates; chosen by the group 2026-12-19
+ranking: eq1                  # Phase 3: Equation 1 (the rule picked logreg/per_line: deviations_from_draft.md V16)
+training: per_project         # each project's models are trained on that project's own dev dates only (section 2)
 main_arm: history             # history (M9); the open-report arm (M8) is not run in this study (2026-12-19)
 win_rule_recall: TBD          # Phase 2 (04_eval/power.py): smallest difference with power >= 0.8
 test_shuffles: 20             # retrained shuffles of the LLM facts per arm on the test dates
@@ -66,17 +67,17 @@ The only difference between `base` and a retrained row is the added columns.
 
 | Item | Result | Where it comes from |
 |---|---|---|
-| Decision 1: file paths and pasted stack traces count as "no code" | TBD | group |
+| Decision 1: file paths and pasted stack traces count as "no code" | Yes: they are not code and stay in the LLM inputs (group decision 2026-12-19) | group |
 | Phase 1: fix-commit columns built, rebuild matches the old labels | TBD | `01_data/checks/check_rebuild_vs_existing.py` |
 | Phase 1: line-label coverage of the newest years (B6), projects flagged | TBD | `outputs/checks/line_label_coverage.csv` |
 | Phase 1: per-project checks | TBD | `outputs/checks/project_checks.csv` |
 | M8 (open-report arm) | Not run in this study (group decision 2026-12-19) | group |
-| Phase 3: chosen learner and ranking; does it beat every simple ranking? | TBD | `outputs/study/phase3/choice_label_clean.json` |
+| Phase 3: chosen learner and ranking; does it beat every simple ranking? | small LightGBM + Equation 1 (0.287), chosen by the group on 2026-12-19 instead of the rule's logistic regression + per line (0.231): deviations_from_draft.md V16. It does not beat past fixes (0.314), so the `llm` row must also beat past fixes | `outputs/study/phase3/choice_label_clean.json` |
 | Phase 2: smallest detectable difference → `win_rule_recall` | TBD | `outputs/study/power/power_label_clean.csv` |
 | M11 hand check of the prompts (kappa ≥ 0.6) | TBD | `hand_labels/` |
 | Phase 5 verdict, history arm | TBD | `outputs/study/phase5_history/verdict_label_clean.json` |
 | Phase 6 budget curves on the dev dates (descriptive) | TBD | `outputs/study/budget_history/curve_label_clean.csv` |
-| LLM backend used (pinned Qwen3-8B on vLLM, or the hosted backend as a deviation) | TBD | `data/llm/runs/` |
+| LLM backend used | Qwen3-8B, the pinned model (`Qwen/Qwen3-8B-AWQ` on vLLM, `02_llm/llm_config.json`; group decision 2026-12-19). The hosted Qwen3.5-9B answers of 2026-12-19 are provisional and are not the study's results | `data/llm/runs/` |
 | Data checksums recorded | TBD | `01_data/checksums.py` |
 | Signed off by (names, date) | TBD | group |
 

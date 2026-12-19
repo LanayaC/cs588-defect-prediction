@@ -33,8 +33,12 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 - Pilot (draft method): base model, LLM history facts, selectors and the pilot final test were run; the pilot
   test was opened on 2026-12-15 (`deviations_from_draft.md` D6).
 - Methodology v2: code and tests done, checked end to end on the pilot. On 2026-12-19: the history arm on
-  the pilot and on commons-math + wss4j (both FAIL), and base models on the 12 projects; every table is in
-  `release_2026-12-19/`. What is left: PLAN.md, "Still to do". The newest 3 dates are still closed.
+  the pilot and on commons-math + wss4j (both FAIL), base models on the 12 projects, and, with hosted LLM
+  answers, the history arm and budget curves on all 12 projects (FAIL: `llm` 0.289 against `base` 0.287, base
+  small LightGBM + Equation 1). The group chose that base model (PROTOCOL.md; deviation V16) and Qwen3-8B as the
+  study's LLM, so the hosted-answer results are provisional. Every table is in `release_2026-12-19/`; the hand-off
+  for the LLM round is `base_models_per_project/`. What is left: PLAN.md, "Still to do". The newest 3 dates are
+  still closed.
 
 ## Folders
 | Folder | What it is for |
@@ -45,6 +49,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 | `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/6/7 runners; the draft's evaluation scripts |
 | `hand_labels/` | The manual checks of LLM answers |
 | `release_2026-12-15/`, `release_2026-12-19/` | Dated releases of models and result tables, committed on purpose (each README explains) |
+| `base_models_per_project/` | **Start here for the LLM round:** the base models trained on each of the 12 projects separately, their results without any LLM, and the steps to run the LLM round on top |
 | `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
 
 ## How to reproduce

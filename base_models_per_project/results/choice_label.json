@@ -1,0 +1,49 @@
+{
+ "label": "label",
+ "projects": [
+  "ant-ivy",
+  "commons-math",
+  "wss4j",
+  "commons-configuration",
+  "commons-vfs",
+  "opennlp",
+  "commons-compress",
+  "parquet-mr",
+  "giraph",
+  "commons-jcs",
+  "commons-net",
+  "santuario-java"
+ ],
+ "training": "per_project",
+ "best": "small/eq1",
+ "as_good_as_best": [
+  "draft/eq1",
+  "draft/per_line",
+  "draft/cbs",
+  "small/eq1",
+  "small/per_line",
+  "small/cbs",
+  "small_pct/eq1",
+  "small_pct/per_line",
+  "logreg/per_line",
+  "logreg/cbs"
+ ],
+ "rule_choice": "logreg/per_line",
+ "learner": "small",
+ "ranking": "eq1",
+ "choice": "small/eq1",
+ "choice_from": "PROTOCOL.md (group decision)",
+ "choice_is_as_good_as_best": true,
+ "beats_every_simple_ranking": false,
+ "beats": {
+  "random": true,
+  "smallest_first": true,
+  "largest_first": true,
+  "changes_12m": false,
+  "changes_12m_per_line": false,
+  "past_fixes": false,
+  "past_fixes_per_line": false
+ },
+ "best_simple_ranking": "past_fixes",
+ "fallback": "LLM arms keep the choice; the llm row must also beat the best simple ranking: past_fixes"
+}

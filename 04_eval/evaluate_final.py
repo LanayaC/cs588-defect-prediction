@@ -1,9 +1,11 @@
 """Phase 7: the test, run once (IMPLEMENTATION_PLAN.md Phase 7; changes M1, M3, M5).
 
 Refuses to run unless PROTOCOL.md is frozen and committed (protocol.py); every choice comes from its
-Settings block (label, learner, ranking, main arm, win rule). Each test date (the newest 3 dates of each of
-the 12 method projects) is scored by models trained on ALL development dates of its project (oldest +
-middle); the test labels are read only here (dev_data.load_test).
+Settings block (label, learner, ranking, training, main arm, win rule). Each test date (the newest 3 dates of
+each of the 12 method projects) is scored by models trained on ALL development dates of its project (oldest +
+middle), or with `training: all_projects` on the development rows of all 12 projects dated before the
+project's first test date (fixed_training; the draft row stays trained on its own project, as proposed);
+the test labels are read only here (dev_data.load_test) and never enter any training pool.
 
 Models reported (all with the same learner settings, training rows, ranking and tie rule; the retrained
 models differ from the base model only in the added columns):
@@ -61,7 +63,28 @@ def settings():
     s["test_shuffles"] = int(s.get("test_shuffles", 20))
     s["budgets"] = [float(x) / 100 for x in str(s.get("budgets", "5, 10, 20, 50, 100")).split(",") if x.strip()]
     s["budget_draws"] = int(s.get("budget_draws", budget.N_DRAWS))
+    s["training"] = study.given(s, "training") or "per_project"
+    if s["training"] not in study.TRAINING:
+        raise SystemExit(f"PROTOCOL.md training must be one of {study.TRAINING}, not {s['training']!r}")
     return s
+
+
+def fixed_training(frames: dict, dev_dates: dict, training: str) -> dict:
+    """harness.evaluate arguments (mode 'fixed') per project for its test dates.
+    per_project   the project's own development dates (PROTOCOL.md section 2);
+    all_projects  one pool of the development rows of every project of the run; each project's model is
+                  trained on the pool's rows dated before the project's first test date (calendar time),
+                  and equal training sets share one model (one cache). No test row of any project is in
+                  the pool. Call it again for shuffled frames: it builds a new pool and cache."""
+    if training == "per_project":
+        return {p: {"train_dates": dev_dates[p]} for p in frames}
+    pool = pd.concat([df[df.date.isin(dev_dates[p])] for p, df in frames.items()], ignore_index=True)
+    cache, out = {}, {}
+    for p, df in frames.items():
+        first_test = min(set(df.date) - set(dev_dates[p]))
+        out[p] = {"train_dates": sorted(d for d in pool.date.unique() if d < first_test),
+                  "train_df": pool, "fit_cache": cache}
+    return out
 
 
 def arms_available():
@@ -107,12 +130,21 @@ def subset(metrics, found, fixes, keep):
 def run(s, label, projects, arms, boot, tag):
     out = study.out_dir("test")
     ms = method_list(s, arms)
-    runs, frames, train_dates = [], {}, {}
+    frames, train_dates, test_dates = {}, {}, {}
     for p in projects:
-        df, dev_dates, test_dates = frame(p, label, arms)
-        frames[p], train_dates[p] = df, dev_dates
-        runs.append(harness.evaluate(df, ms, test_dates, mode="fixed", train_dates=dev_dates))
-        print(f"  {p}: {len(test_dates)} test dates, {int(df[df.date.isin(test_dates)].label.sum())} positives", flush=True)
+        frames[p], train_dates[p], test_dates[p] = frame(p, label, arms)
+    own = fixed_training(frames, train_dates, "per_project")
+    shared = fixed_training(frames, train_dates, s["training"])
+    runs = []
+    for p, df in frames.items():
+        if s["training"] == "per_project":
+            runs.append(harness.evaluate(df, ms, test_dates[p], mode="fixed", **own[p]))
+        else:   # the draft model stays as proposed (trained on its own project); every other model on the pool
+            a = harness.evaluate(df, [m for m in ms if m.name != "draft"], test_dates[p], mode="fixed", **shared[p])
+            b = harness.evaluate(df, [m for m in ms if m.name == "draft"], test_dates[p], mode="fixed", **own[p])
+            runs.append((pd.concat([a[0], b[0]], ignore_index=True), {**a[1], **b[1]}, a[2]))
+        print(f"  {p}: {len(test_dates[p])} test dates, {int(df[df.date.isin(test_dates[p])].label.sum())} positives",
+              flush=True)
     metrics, found, fixes = harness.merge_runs(runs)
     rng = np.random.default_rng(seeds.CONTROLS)
     pr = None
@@ -123,13 +155,11 @@ def run(s, label, projects, arms, boot, tag):
     for a in arms:
         llm_m = next(m for m in ms if m.name == f"{a}:llm")
         for r in range(s["test_shuffles"]):
-            rs = []
-            for p, df in frames.items():
-                sdf = shuffle_history(df, rng) if a == "history" else shuffle_reports(df, pr[pr.project == p], rng)
-                rs.append(harness.evaluate(sdf, [harness.Method(f"{a}:shuffled", llm_m.learner, llm_m.cols,
-                                                                llm_m.ranking)],
-                                           sorted(set(df.date) - set(train_dates[p])), mode="fixed",
-                                           train_dates=train_dates[p]))
+            shuffled = {p: shuffle_history(df, rng) if a == "history" else shuffle_reports(df, pr[pr.project == p], rng)
+                        for p, df in frames.items()}
+            tr = fixed_training(shuffled, train_dates, s["training"])      # retrained on the shuffled rows
+            rs = [harness.evaluate(sdf, [harness.Method(f"{a}:shuffled", llm_m.learner, llm_m.cols, llm_m.ranking)],
+                                   test_dates[p], mode="fixed", **tr[p]) for p, sdf in shuffled.items()]
             shuf_rows.append({"arm": a, "shuffle": r, "recall_20": pd.concat([x[0] for x in rs]).recall_20.mean()})
     shuf = pd.DataFrame(shuf_rows)
 
@@ -182,11 +212,11 @@ def run(s, label, projects, arms, boot, tag):
 def run_budgets(s, arm, frames, train_dates, boot, tag, out):
     """Budget curves of `arm` on the test dates (secondary): top-scored against random picking."""
     runs, draws = [], []
+    tr = fixed_training(frames, train_dates, s["training"])
     for p, df in frames.items():
         test_dates = sorted(set(df.date) - set(train_dates[p]))
         m, f, x, dr = budget.evaluate_budgets(df, arm, s["base_learner"], s["ranking"], test_dates, mode="fixed",
-                                              train_dates=train_dates[p], budgets=s["budgets"],
-                                              draws=s["budget_draws"])
+                                              budgets=s["budgets"], draws=s["budget_draws"], **tr[p])
         runs.append((m, f, x))
         draws.append(dr)
     metrics, found, fixes = harness.merge_runs(runs)
@@ -206,7 +236,7 @@ def main():
     boot = int(sys.argv[sys.argv.index("--boot") + 1]) if "--boot" in sys.argv else 2000
     arms = arms_available()
     print(f"Arms with facts: {arms or 'none'}; learner {s['base_learner']}, ranking {s['ranking']}; "
-          f"main arm {s['main_arm']}; win rule {s['win_rule_recall']}")
+          f"training {s['training']}; main arm {s['main_arm']}; win rule {s['win_rule_recall']}")
     labels = [s["label"]] + [x for x in [s.get("secondary_label", "label")] if x and x != s["label"]]
     for label in labels:
         run(s, label, s["projects"], arms, boot, label)

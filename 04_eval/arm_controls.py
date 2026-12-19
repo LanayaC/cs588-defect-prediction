@@ -3,7 +3,8 @@
 One model for all files (change M12): the Phase-3 learner and ranking, retrained with the columns of each
 row. Every row except `base` contains the arm's item counts, so a gain is only what the LLM adds beyond
 the count (weak point D2). Rolling evaluation over each project's middle dates (trained on every earlier
-date), one tie rule, commit-level intervals.
+date: of the project, or of all the projects of the run with --training all_projects; every row, the shuffles
+included, is trained the same way), one tie rule, commit-level intervals.
 
   base       the six facts                                         (the Phase-3 model)
   counts     + item counts (history: n_commit_items, n_fix_items; reports: n_reports)
@@ -32,6 +33,7 @@ Outputs (outputs/study/phase5_<arm>/): per_date_<label>.csv, summary_<label>.csv
 verdict_<label>.json, and within_count_auc_<label>.csv (history) or new_positives_<label>.csv (reports).
 Usage: .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history|reports [--shuffles 40] [--pilot]
        [--label ...] [--projects ...] [--learner ...] [--ranking ...] [--boot N]
+       [--training per_project|all_projects] [--out DIR]
 """
 import json
 import sys
@@ -165,30 +167,50 @@ def new_positive_recall(runs_df: dict, found: dict, names) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def shuffled_recall(frames: dict, method, arm: str, training: str, rng, pr=None) -> float:
+    """One retrained shuffle: shuffle every project's LLM facts, retrain `method` (on the shuffled pool of all
+    projects with training all_projects, with a fresh model cache) and return mean recall at 20% over
+    project-dates."""
+    shuffled = {p: shuffle_history(df, rng) if arm == "history" else shuffle_reports(df, pr[pr.project == p], rng)
+                for p, df in frames.items()}
+    train = study.training_rows(shuffled, training)
+    m = harness.Method("shuffled", method.learner, method.cols, method.ranking)
+    rs = [harness.evaluate(sdf, [m], study.middle_dates(sdf), **train)[0] for sdf in shuffled.values()]
+    return float(pd.concat(rs).recall_20.mean())
+
+
+def fallback_row(choice_f, learner: str, ranking: str):
+    """The best simple ranking when the base does not beat every simple ranking (Phase 3, step 3), else None.
+    Refuses a Phase-3 file written for another base, whose step-3 check would not apply."""
+    if not choice_f.exists():
+        return None
+    ch = json.loads(choice_f.read_text())
+    if ch.get("choice") != f"{learner}/{ranking}":
+        raise SystemExit(f"{choice_f} checked {ch.get('choice')} against the simple rankings, but this run uses "
+                         f"{learner}/{ranking}: run select_base.py again with the same settings")
+    return None if ch.get("beats_every_simple_ranking", True) else ch["best_simple_ranking"]
+
+
 def main():
     ap = study.parser(__doc__)
     ap.add_argument("--arm", required=True, choices=list(ARMS))
     ap.add_argument("--shuffles", type=int, default=40)
     args = study.resolve(ap.parse_args())
     out = study.out_dir(f"phase5_{args.arm}")
-    choice_f = study.OUT / "phase3" / f"choice_{args.label}.json"
-    best_simple = None
-    if choice_f.exists():
-        ch = json.loads(choice_f.read_text())
-        best_simple = ch["best_simple_ranking"] if not ch.get("beats_every_simple_ranking", True) else None
+    best_simple = fallback_row(study.OUT / "phase3" / f"choice_{args.label}.json", args.learner, args.ranking)
     ms = methods(args.arm, args.learner, args.ranking, best_simple)
-    print(f"Arm {args.arm}; learner {args.learner}, ranking {args.ranking}; label {args.label}; "
-          f"projects {', '.join(args.projects)}", flush=True)
+    print(f"Arm {args.arm}; learner {args.learner}, ranking {args.ranking}; training {args.training}; "
+          f"label {args.label}; projects {', '.join(args.projects)}", flush=True)
 
     pr = None
     if args.arm == "reports":
         import report_facts
         pr = report_facts.pairs()
-    frames, runs, new_masks = {}, [], {}
-    for p in args.projects:
-        df = attach(study.load(p, args.label, extra_columns=["group"]), args.arm)
-        frames[p] = df
-        runs.append(harness.evaluate(df, ms, study.middle_dates(df)))
+    frames = {p: attach(study.load(p, args.label, extra_columns=["group"]), args.arm) for p in args.projects}
+    train = study.training_rows(frames, args.training)
+    runs, new_masks = [], {}
+    for p, df in frames.items():
+        runs.append(harness.evaluate(df, ms, study.middle_dates(df), **train))
         if args.arm == "reports":
             fb = fixed_before(df)
             for d in study.middle_dates(df):
@@ -205,14 +227,9 @@ def main():
     llm_method = next(m for m in ms if m.name == "llm")
     shuf = []
     for r in range(args.shuffles):
-        rs = []
-        for p, df in frames.items():
-            sdf = shuffle_history(df, rng) if args.arm == "history" else shuffle_reports(df, pr[pr.project == p], rng)
-            rs.append(harness.evaluate(sdf, [harness.Method("shuffled", llm_method.learner, llm_method.cols,
-                                                            llm_method.ranking)], study.middle_dates(sdf)))
-        mm = pd.concat([x[0] for x in rs])
-        shuf.append({"shuffle": r, "recall_20": mm.recall_20.mean()})
-        print(f"  shuffle {r + 1}/{args.shuffles}: recall@20 {mm.recall_20.mean():.3f}", flush=True)
+        rec = shuffled_recall(frames, llm_method, args.arm, args.training, rng, pr)
+        shuf.append({"shuffle": r, "recall_20": rec})
+        print(f"  shuffle {r + 1}/{args.shuffles}: recall@20 {rec:.3f}", flush=True)
     shuf = pd.DataFrame(shuf)
     shuf.to_csv(out / f"shuffles_{args.label}.csv", index=False)
 
@@ -228,7 +245,7 @@ def main():
     rounded_keeps = bool(vs_counts.loc["rounded", "ci_low"] > 0)
     passed = all(beats.values()) and rounded_keeps and (share_ge < 0.05 if len(shuf) else False)
     verdict = {"arm": args.arm, "label": args.label, "learner": args.learner, "ranking": args.ranking,
-               "projects": args.projects, "llm_recall_20": llm_mean, "beats": beats,
+               "training": args.training, "projects": args.projects, "llm_recall_20": llm_mean, "beats": beats,
                "rounded_still_beats_counts": rounded_keeps,
                "share_of_shuffles_at_least_llm": share_ge, "shuffles": args.shuffles, "pass": passed}
 
@@ -236,7 +253,7 @@ def main():
     pd.set_option("display.max_columns", 30)
     show = ["recall_20", "recall_10", "recall_30", "files_read", "popt", "found_files", "positives",
             "diff_vs_ref", "ci_low", "ci_high", "wilcoxon_p", "cliffs_delta"]
-    print(f"\nPhase 5, arm {args.arm} ({args.label}); differences are row minus llm, "
+    print(f"\nPhase 5, arm {args.arm} ({args.label}, training {args.training}); differences are row minus llm, "
           f"{harness.interval_kind(summ)} 95% interval:")
     print(summ[[c for c in show if c in summ]].round(3).to_string())
     if len(shuf):

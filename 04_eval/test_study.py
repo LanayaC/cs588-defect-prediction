@@ -323,3 +323,129 @@ def test_budget_curve_ends_at_the_llm_row():
     assert c.loc[1.0, "top_recall_20"] == pytest.approx(m[m.method == "llm"].recall_20.mean())
     assert c.loc[0.1, "top_minus_random"] == pytest.approx(c.loc[0.1, "top_recall_20"] - c.loc[0.1, "random_recall_20"])
     assert c.loc[0.1, "ci_low"] <= c.loc[0.1, "ci_high"]
+
+
+# ---------------------------------------------------------------- one model for all projects (training: all_projects)
+def history_frame(seed, project, months=0, n_dates=4):
+    df = synthetic(n_dates=n_dates, n_files=60, seed=seed).assign(project=project)
+    df["date"] = df.date + pd.DateOffset(months=months)
+    rng = np.random.default_rng(seed)
+    df["n_commit_items"] = rng.integers(0, 3, len(df))
+    df["n_fix_items"] = rng.integers(0, 2, len(df))
+    for c in arm_controls.ARMS["history"]["llm"]:
+        df[c] = rng.random(len(df)) * (df.n_commit_items + df.n_fix_items > 0)
+    return df
+
+
+class Spy(Recorder):
+    fits = []
+
+    def fit(self, df, cols):
+        Spy.fits.append(df.copy())
+        return super().fit(df, cols)
+
+
+def test_a_model_cache_needs_a_shared_pool():
+    df = synthetic()
+    m = [harness.Method("x", "logreg", tuple(FACTS), "per_line")]
+    with pytest.raises(ValueError):
+        harness.evaluate(df, m, sorted(df.date.unique())[2:], fit_cache={})
+    with pytest.raises(ValueError):
+        budget.evaluate_budgets(history_frame(0, "toy"), "history", "logreg", "per_line", [], fit_cache={})
+
+
+def test_the_training_setting_comes_from_the_protocol_and_the_command_line_wins(tmp_path, monkeypatch):
+    import study
+    f = tmp_path / "PROTOCOL.md"
+    f.write_text("Status: DRAFT\n\n## Settings\n\n```text\ntraining: all_projects\n```\n", encoding="utf-8")
+    monkeypatch.setattr(protocol, "PROTOCOL", f)
+    monkeypatch.setattr(study, "OUT", study.OUT)                    # resolve() may move it; restored afterwards
+    args = study.resolve(study.parser("").parse_args(["--out", str(tmp_path)]))
+    assert args.training == "all_projects" and study.OUT == tmp_path.resolve()
+    args = study.resolve(study.parser("").parse_args(["--out", str(tmp_path), "--training", "per_project"]))
+    assert args.training == "per_project"
+    f.write_text("Status: DRAFT\n\n## Settings\n\n```text\ntraining: TBD\n```\n", encoding="utf-8")
+    assert study.resolve(study.parser("").parse_args(["--out", str(tmp_path)])).training == "per_project"
+
+
+def test_each_shuffle_retrains_one_model_for_all_projects_on_the_shuffled_rows(monkeypatch):
+    import study
+    monkeypatch.setattr(learners, "make", lambda name: Spy())
+    frames = {"toy": history_frame(1, "toy"), "toy2": history_frame(2, "toy2")}
+    llm = next(m for m in arm_controls.methods("history", "logreg", "per_line") if m.name == "llm")
+    rng = np.random.default_rng(0)
+    Spy.fits = []
+    arm_controls.shuffled_recall(frames, llm, "history", "all_projects", rng)
+    arm_controls.shuffled_recall(frames, llm, "history", "all_projects", rng)
+    middle = study.middle_dates(frames["toy"])
+    assert len(Spy.fits) == 2 * len(middle)                         # once per date per shuffle: no reuse
+    pool = pd.concat(frames.values(), ignore_index=True)
+    for tr in Spy.fits:
+        assert set(tr.project) == {"toy", "toy2"}
+        orig = pool.loc[tr.index, "llm_type_share_fix"].to_numpy()  # the same rows, unshuffled
+        assert not np.allclose(tr.llm_type_share_fix.to_numpy(), orig)
+    Spy.fits = []
+    arm_controls.shuffled_recall(frames, llm, "history", "per_project", rng)
+    assert len(Spy.fits) == 2 * len(middle) and all(tr.project.nunique() == 1 for tr in Spy.fits)
+
+
+def test_budget_models_for_all_projects_are_fit_once_per_date_on_earlier_rows(monkeypatch):
+    import study
+    monkeypatch.setattr(learners, "make", lambda name: Spy())
+    frames = {"toy": history_frame(1, "toy"), "toy2": history_frame(2, "toy2")}
+    train = study.training_rows(frames, "all_projects")
+    middle = study.middle_dates(frames["toy"])
+    Spy.fits = []
+    for df in frames.values():
+        budget.evaluate_budgets(df, "history", "logreg", "per_line", middle, budgets=(0.1, 1.0), draws=2, **train)
+    assert len(Spy.fits) == 3 * len(middle)                         # base, counts, llm; shared by both projects
+    for tr, d in zip(Spy.fits, [d for d in middle for _ in range(3)]):
+        assert set(tr.project) == {"toy", "toy2"} and tr.date.max() < d
+
+
+def test_the_test_pool_holds_no_test_row_and_ends_before_each_projects_first_test_date(monkeypatch):
+    a = history_frame(1, "p1", n_dates=5)                           # 2010-01 .. 2012-01; tests 2011-07, 2012-01
+    b = history_frame(2, "p2", months=12, n_dates=5)                # 2011-01 .. 2013-01; tests 2012-07, 2013-01
+    frames = {"p1": a, "p2": b}
+    dev = {p: sorted(df.date.unique())[:3] for p, df in frames.items()}
+    tr = evaluate_final.fixed_training(frames, dev, "all_projects")
+    pool = tr["p1"]["train_df"]
+    assert tr["p2"]["train_df"] is pool and tr["p1"]["fit_cache"] is tr["p2"]["fit_cache"]
+    assert set(zip(pool.project, pool.date)) == {(p, d) for p in dev for d in dev[p]}   # dev rows only
+    assert all(d < pd.Timestamp("2011-07-01") for d in tr["p1"]["train_dates"])
+    assert pd.Timestamp("2011-01-01") in tr["p1"]["train_dates"]                   # p2's first dev date
+    assert tr["p2"]["train_dates"] == sorted(pool.date.unique())
+    assert evaluate_final.fixed_training(frames, dev, "per_project") == {p: {"train_dates": dev[p]} for p in dev}
+    monkeypatch.setattr(learners, "make", lambda name: Spy())
+    Spy.fits = []
+    tests = sorted(set(a.date) - set(dev["p1"]))
+    harness.evaluate(a, [harness.Method("x", "rec", tuple(FACTS), "per_line")], tests, mode="fixed", **tr["p1"])
+    assert len(Spy.fits) == 1                                       # one fixed model for both test dates
+    seen = set(zip(Spy.fits[0].project, Spy.fits[0].date))
+    assert ("p2", pd.Timestamp("2011-01-01")) in seen and all(d < pd.Timestamp("2011-07-01") for _, d in seen)
+
+
+# ---------------------------------------------------------------- the base model the group chose
+def test_the_groups_base_replaces_the_rules_pick_and_must_be_a_candidate():
+    import select_base
+    assert select_base.pick_used("logreg/per_line", None, None, False) == ("logreg/per_line", "rule")
+    assert select_base.pick_used("logreg/per_line", "small", "eq1", False) == ("small/eq1", "PROTOCOL.md (group decision)")
+    assert select_base.pick_used("logreg/per_line", "small", "eq1", True)[1] == "command line"
+    with pytest.raises(SystemExit, match="both"):
+        select_base.pick_used("logreg/per_line", "small", None, False)
+    with pytest.raises(SystemExit, match="not a Phase-3 candidate"):
+        select_base.pick_used("logreg/per_line", "ridge", "eq1", False)
+
+
+def test_the_history_arm_takes_the_fallback_row_only_from_a_phase3_file_for_its_own_base(tmp_path):
+    import json
+    f = tmp_path / "choice_label_clean.json"
+    assert arm_controls.fallback_row(f, "small", "eq1") is None                       # no Phase-3 run yet
+    f.write_text(json.dumps({"choice": "small/eq1", "beats_every_simple_ranking": False,
+                             "best_simple_ranking": "past_fixes"}))
+    assert arm_controls.fallback_row(f, "small", "eq1") == "past_fixes"
+    with pytest.raises(SystemExit, match="select_base.py again"):
+        arm_controls.fallback_row(f, "logreg", "per_line")
+    f.write_text(json.dumps({"choice": "small/eq1", "beats_every_simple_ranking": True,
+                             "best_simple_ranking": "past_fixes"}))
+    assert arm_controls.fallback_row(f, "small", "eq1") is None

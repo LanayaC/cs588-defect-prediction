@@ -27,11 +27,11 @@ are still closed; no bootstrap intervals yet.
 | `baselines.py` | Model rankings `eq1`, `per_line`, `cbs` (classify before sort), and the 7 simple rankings. |
 | `stats.py` | Commit-level bootstrap of differences, exact Wilcoxon signed-rank, Cliff's delta. |
 | `harness.py` | `evaluate()` in rolling mode (each date trained on all earlier dates) or fixed mode; `summarize()` against a reference. |
-| `study.py` | Shared command-line options (`--pilot`, `--label`, `--projects`, `--boot`, `--learner`, `--ranking`). |
-| `select_base.py` | Phase 3: 4 learners x 3 rankings + simple rankings on the dev dates; writes the choice. |
+| `study.py` | Shared command-line options (`--pilot`, `--label`, `--projects`, `--boot`, `--learner`, `--ranking`, `--training per_project|all_projects`, `--out`). The study uses `per_project` (`PROTOCOL.md` `training`): each project's models are trained on its own earlier dates. `all_projects` (one model trained on the earlier dev dates of all the projects of the run, the controls and shuffles included) is only for a check. |
+| `select_base.py` | Phase 3: 4 learners x 3 rankings + simple rankings on the dev dates; writes the choice. The rule's pick is `rule_choice`; once PROTOCOL.md names `base_learner` and `ranking` (small/eq1 since 2026-12-19, deviation V16), that pair is `choice`, and it is the one checked against the simple rankings. |
 | `base_models.py` | The Phase 3 table per project for the 12 method projects of a snapshot release (`--snapshots`), and every learner fit on each project's dev dates, saved to share (`outputs/base_models/`, with a README and a zip). |
 | `power.py` | Phase 2: power simulation; the smallest detectable difference sets the win rule. |
-| `arm_controls.py` | Phase 5: each LLM arm against counts, random columns, non-LLM facts, rounded facts and retrained shuffles; PASS/FAIL. |
+| `arm_controls.py` | Phase 5: each LLM arm against counts, random columns, non-LLM facts, rounded facts and retrained shuffles; PASS/FAIL. It refuses a Phase 3 choice file written for another base model (run `select_base.py` again). |
 | `budget.py` | Phase 6: budget curves. At 5, 10, 20 and 50% of files, the LLM answers are used only for the files with the highest base score (`top`) or for random files (`random`, 20 draws); other readable files get the `counts` model's score. 100% is the `llm` row. Reports top - random with commit-level intervals and the LLM items read. |
 | `evaluate_final.py` | Phase 7: the test, once; refuses unless `PROTOCOL.md` is frozen. Also writes the main arm's budget curve on the test dates. |
 | `test_study.py` | Tests of the above on made-up data. |

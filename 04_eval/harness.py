@@ -6,7 +6,8 @@ ranking with no model (baselines.SIMPLE). For each evaluation date d of a projec
             6-month label window ends by d, so nothing from after d is used)
   fixed     trained on the oldest dates only (the draft's split; reproduces evaluate_base.py with
             the draft learner, eq1 and tie_rule="size")
-A (learner, columns) pair is fitted once per date and shared by its rankings.
+A (learner, columns) pair is fitted once per date and shared by its rankings. With train_df (one model for
+all projects, study.training_rows), the same rules apply to the pooled rows of every project.
 
 Outputs of evaluate():
   metrics   one row per (project, date, method): metrics.date_metrics
@@ -57,9 +58,12 @@ def evaluate(df: pd.DataFrame, methods, eval_dates, mode="rolling", tie_rule="ra
     loc, path, date, the method columns and optionally fix_commits.
     train_dates: in mode 'fixed', the dates to train on (default: group_name == 'oldest').
     train_df: rows to train on instead of df's own, e.g. the dev rows of all projects (one model for all
-    projects); the same date rule applies (rolling: only dates before the evaluated date).
-    fit_cache: a dict shared between calls with the same train_df in rolling mode, so the model of a date is
-    fit once for all projects; keyed by (learner, columns, date)."""
+    projects); the same date rule applies (rolling: only dates before the evaluated date; fixed: train_dates).
+    fit_cache: a dict shared between calls with the same train_df, so a model is fit once for all projects;
+    keyed by (learner, columns, date) in rolling mode and (learner, columns, training dates) in fixed mode.
+    Only with train_df: each project's own rows would give a different model under the same key."""
+    if fit_cache is not None and train_df is None:
+        raise ValueError("fit_cache needs train_df: per-project models must not be shared between projects")
     project = df.project.iloc[0]
     rng = np.random.default_rng(seed)
     rows, found, fixes, scores = [], {m.name: {} for m in methods}, {}, []
@@ -86,12 +90,13 @@ def evaluate(df: pd.DataFrame, methods, eval_dates, mode="rolling", tie_rule="ra
             else:
                 fk = (m.learner, m.cols)
                 if fk not in fitted:
-                    ck = (m.learner, m.cols, d)
-                    if fit_cache is not None and mode == "rolling" and ck in fit_cache:
+                    ck = (m.learner, m.cols, d if mode == "rolling" else
+                          ("fixed", tuple(sorted(train_dates)) if train_dates is not None else "oldest"))
+                    if fit_cache is not None and ck in fit_cache:
                         model = fit_cache[ck]
                     else:
                         model = learners.make(m.learner).fit(tr, list(m.cols))
-                        if fit_cache is not None and mode == "rolling":
+                        if fit_cache is not None:
                             fit_cache[ck] = model
                     fitted[fk] = model.predict(day)
                 key = MODEL_RANKINGS[m.ranking](day, fitted[fk])

@@ -11,7 +11,8 @@ On each evaluation date, for a budget b:
   top       the K readable files with the highest BASE-model score (the raw score, not the size-adjusted
             ranking); ties: smaller file first, then path
   random    K readable files drawn at random; `draws` draws per date (seed seeds.BUDGET), averaged
-Scores after picking (one learner, the same training rows and settings for all three models):
+Scores after picking (one learner, the same training rows and settings for all three models; with
+--training all_projects the rows are the earlier dev dates of all the projects of the run):
   picked files, and files with nothing to read     the arm's `llm` model   (six facts + counts + LLM facts)
   readable files that were not picked              the arm's `counts` model (six facts + counts)
 A file with nothing to read has LLM facts that are known to be 0 without any LLM call, so it is scored by the
@@ -29,6 +30,7 @@ These comparisons are secondary (PROTOCOL.md): the primary comparison is the 100
 
 Usage: .venv/Scripts/python.exe 04_eval/budget.py [--arm history] [--draws 20] [--budgets 0.05 0.1 0.2 0.5 1]
        [--pilot] [--label ...] [--projects ...] [--learner ...] [--ranking ...] [--boot N]
+       [--training per_project|all_projects] [--out DIR]
 """
 import math
 
@@ -87,10 +89,14 @@ def mixed_score(llm_score, counts_score, readable, picked) -> np.ndarray:
 
 
 def evaluate_budgets(df: pd.DataFrame, arm: str, learner: str, ranking: str, eval_dates, mode="rolling",
-                     train_dates=None, budgets=BUDGETS, draws=N_DRAWS, tie_rule="random", seed=seeds.BUDGET):
+                     train_dates=None, budgets=BUDGETS, draws=N_DRAWS, tie_rule="random", seed=seeds.BUDGET,
+                     train_df=None, fit_cache=None):
     """df: rows of ONE project with the arm's facts attached (arm_controls.attach).
+    train_df, fit_cache: as in harness.evaluate (one model for all projects; study.training_rows).
     Returns (metrics, found, fixes, draw_rows) in harness.evaluate's form; methods are
     base, counts, llm, top_<b>, random_<b> for every budget below 100% (the 100% budget is `llm`)."""
+    if fit_cache is not None and train_df is None:
+        raise ValueError("fit_cache needs train_df: per-project models must not be shared between projects")
     a = ARMS[arm]
     cols = {"base": list(FACTS), "counts": list(FACTS) + a["counts"], "llm": list(FACTS) + a["counts"] + a["llm"]}
     project = df.project.iloc[0]
@@ -116,14 +122,26 @@ def evaluate_budgets(df: pd.DataFrame, arm: str, learner: str, ranking: str, eva
         found.setdefault(name, {})[(project, d)] = f
         rows.append({"project": project, "date": d, "method": name, **met, **(extra or {})})
 
+    src = df if train_df is None else train_df
+
+    def model(c, d, tr):
+        ck = ("budget", learner, tuple(c), d if mode == "rolling" else
+              ("fixed", tuple(sorted(train_dates)) if train_dates is not None else "oldest"))
+        if fit_cache is not None and ck in fit_cache:
+            return fit_cache[ck]
+        m = learners.make(learner).fit(tr, c)
+        if fit_cache is not None:
+            fit_cache[ck] = m
+        return m
+
     for d in sorted(eval_dates):
         day = df[df.date == d].reset_index(drop=True)
         if mode == "rolling":
-            tr = df[df.date < d]
+            tr = src[src.date < d]
         else:
-            tr = df[df.date.isin(train_dates)] if train_dates is not None else df[df.group_name == "oldest"]
+            tr = src[src.date.isin(train_dates)] if train_dates is not None else src[src.group_name == "oldest"]
         fixes[(project, d)] = harness._fix_lists(day)
-        sc = {n: learners.make(learner).fit(tr, c).predict(day) for n, c in cols.items()}
+        sc = {n: model(c, d, tr).predict(day) for n, c in cols.items()}
         items = day[a["counts"]].sum(axis=1).to_numpy()
         readable = items > 0
         n_read = int(readable.sum())
@@ -189,13 +207,14 @@ def main():
     args = study.resolve(ap.parse_args())
     out = study.out_dir(f"budget_{args.arm}")
     print(f"Budgets {args.budgets} on arm {args.arm}; learner {args.learner}, ranking {args.ranking}; "
-          f"label {args.label}; projects {', '.join(args.projects)}; random picking {args.draws} draws per date",
-          flush=True)
+          f"training {args.training}; label {args.label}; projects {', '.join(args.projects)}; "
+          f"random picking {args.draws} draws per date", flush=True)
+    frames = {p: attach(study.load(p, args.label), args.arm) for p in args.projects}
+    train = study.training_rows(frames, args.training)
     runs, draws = [], []
-    for p in args.projects:
-        df = attach(study.load(p, args.label), args.arm)
+    for p, df in frames.items():
         m, f, x, dr = evaluate_budgets(df, args.arm, args.learner, args.ranking, study.middle_dates(df),
-                                       budgets=args.budgets, draws=args.draws)
+                                       budgets=args.budgets, draws=args.draws, **train)
         runs.append((m, f, x))
         draws.append(dr)
         print(f"  {p}: done", flush=True)

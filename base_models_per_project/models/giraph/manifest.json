@@ -1,0 +1,129 @@
+{
+ "project": "giraph",
+ "group": "method",
+ "label": "label_clean",
+ "trained_on": {
+  "groups": [
+   "oldest",
+   "middle"
+  ],
+  "dates": [
+   "2013-01-01",
+   "2013-07-01",
+   "2014-01-01",
+   "2014-07-01",
+   "2015-01-01",
+   "2015-07-01",
+   "2016-01-01",
+   "2016-07-01"
+  ],
+  "rows": 6243,
+  "positives": 106
+ },
+ "features": [
+  "loc",
+  "methods",
+  "max_ccn",
+  "changes_12m",
+  "authors_12m",
+  "past_fixes"
+ ],
+ "snapshots": {
+  "file": "snapshots_giraph.parquet",
+  "sha256": "c00d96c749d63d54107ba6ab8f2103686c69255fded69572734984984c1ba0a1"
+ },
+ "models": {
+  "draft": {
+   "file": "draft.txt",
+   "format": "lightgbm-text",
+   "trees": 200,
+   "percentiles_within_date": false,
+   "max_abs_diff_after_reload": 0.0
+  },
+  "small": {
+   "file": "small.txt",
+   "format": "lightgbm-text",
+   "trees": 228,
+   "percentiles_within_date": false,
+   "max_abs_diff_after_reload": 0.0
+  },
+  "small_pct": {
+   "file": "small_pct.txt",
+   "format": "lightgbm-text",
+   "trees": 87,
+   "percentiles_within_date": true,
+   "max_abs_diff_after_reload": 0.0
+  },
+  "logreg": {
+   "file": "logreg.json",
+   "format": "logreg-json-v1",
+   "max_abs_diff_after_reload": 0.0
+  }
+ },
+ "dev_evaluation": {
+  "how": "rolling over the middle dates: each date scored by models trained on all earlier dates of this project; recall at 20% of lines, mean over the middle dates with a positive",
+  "middle_dates_with_a_positive": 3,
+  "rows": {
+   "draft/eq1": {
+    "recall_20": 0.5214,
+    "files_read": 72.8
+   },
+   "draft/per_line": {
+    "recall_20": 0.4587,
+    "files_read": 238.8
+   },
+   "draft/cbs": {
+    "recall_20": 0.5328,
+    "files_read": 152.0
+   },
+   "small/eq1": {
+    "recall_20": 0.0883,
+    "files_read": 32.5
+   },
+   "small/per_line": {
+    "recall_20": 0.1368,
+    "files_read": 398.2
+   },
+   "small/cbs": {
+    "recall_20": 0.1368,
+    "files_read": 121.8
+   },
+   "small_pct/eq1": {
+    "recall_20": 0.0627,
+    "files_read": 33.0
+   },
+   "small_pct/per_line": {
+    "recall_20": 0.1254,
+    "files_read": 411.0
+   },
+   "small_pct/cbs": {
+    "recall_20": 0.1738,
+    "files_read": 120.8
+   },
+   "logreg/eq1": {
+    "recall_20": 0.0997,
+    "files_read": 22.5
+   },
+   "logreg/per_line": {
+    "recall_20": 0.0883,
+    "files_read": 241.5
+   },
+   "logreg/cbs": {
+    "recall_20": 0.2621,
+    "files_read": 122.0
+   }
+  }
+ },
+ "versions": {
+  "python": "3.14.0",
+  "lightgbm": "4.7.0",
+  "numpy": "2.5.5",
+  "pandas": "3.1.1"
+ },
+ "code": {
+  "commit": "65c7bb6abbc44355ea3b11e61128945599bacf1e",
+  "branch": "methodology-v2",
+  "uncommitted_changes": false
+ },
+ "created_utc": "2026-12-19T13:40:01Z"
+}
