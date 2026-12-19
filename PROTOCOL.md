@@ -16,7 +16,7 @@ secondary_label: label        # the looser draft label, reported as a sensitivit
 projects: method              # the 12 method projects in 01_data/eda/common.py METHOD_PROJECTS (M1)
 base_learner: TBD             # Phase 3 (04_eval/select_base.py): logreg | small | small_pct | draft
 ranking: TBD                  # Phase 3: per_line | eq1 | cbs
-main_arm: history             # history (M9); the open-report arm (M8) is left out of this version (2026-12-19)
+main_arm: history             # history (M9); the open-report arm (M8) is not run in this study (2026-12-19)
 win_rule_recall: TBD          # Phase 2 (04_eval/power.py): smallest difference with power >= 0.8
 test_shuffles: 20             # retrained shuffles of the LLM facts per arm on the test dates
 budgets: 5, 10, 20, 50, 100   # % of production files whose LLM answers are used (M14; secondary)
@@ -70,7 +70,7 @@ The only difference between `base` and a retrained row is the added columns.
 | Phase 1: fix-commit columns built, rebuild matches the old labels | TBD | `01_data/checks/check_rebuild_vs_existing.py` |
 | Phase 1: line-label coverage of the newest years (B6), projects flagged | TBD | `outputs/checks/line_label_coverage.csv` |
 | Phase 1: per-project checks | TBD | `outputs/checks/project_checks.csv` |
-| M8 (open-report arm) | Not in this version (2026-12-19) | group |
+| M8 (open-report arm) | Not run in this study (group decision 2026-12-19) | group |
 | Phase 3: chosen learner and ranking; does it beat every simple ranking? | TBD | `outputs/study/phase3/choice_label_clean.json` |
 | Phase 2: smallest detectable difference → `win_rule_recall` | TBD | `outputs/study/power/power_label_clean.csv` |
 | M11 hand check of the prompts (kappa ≥ 0.6) | TBD | `hand_labels/` |

@@ -5,7 +5,7 @@
   python reproduce.py --list            list the stages
   python reproduce.py --only tests      one stage
   python reproduce.py --from base-model --to keyword-facts
-  python reproduce.py --with-reports    also the open-report arm (M8; not part of this version of the study)
+  python reproduce.py --with-reports    also the open-report arm (M8; not run in this study)
 
 Run it with the project interpreter (.venv/Scripts/python.exe on Windows, .venv/bin/python
 elsewhere). Stops at the first failing stage. llm-run needs the GPU machine unless every LLM
@@ -121,7 +121,7 @@ STAGES = {
     "final-test": ("Phase 7: the test, once; refuses unless PROTOCOL.md is frozen and committed",
                    [py("04_eval/evaluate_final.py")]),
 }
-# The open-report arm (M8) is left out of this version of the study (2026-12-19, time); its code is kept and
+# The open-report arm (M8) is not run in this study (2026-12-19, time); its code is kept and
 # runs only with --with-reports, after the history arm.
 REPORT_STAGES = {
     "open-reports": ("bug reports open on each date, from issue change events (M8, B9)",

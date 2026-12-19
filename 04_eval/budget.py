@@ -20,7 +20,8 @@ whose LLM answers are used. Ranking and tie rule as everywhere else (harness.py)
 
 Reported per budget (outputs/study/budget_<arm>/ on dev dates; outputs/study/test/ in the final test):
   recall at 20% of lines (and the other date metrics) of top and random, with base, counts and llm as references;
-  top minus random with a commit-level 95% interval, Wilcoxon and Cliff's delta;
+  top minus random with a commit-level 95% interval (file-level when the snapshots lack the fix-commit
+  columns), Wilcoxon and Cliff's delta;
   the spread of random over its draws (2.5% and 97.5% quantiles of the mean over project-dates);
   files read by the LLM (mean K), the share of readable files read, and LLM items read (sum of item counts
   of the picked files: the calls a team would pay for, before deduplication).
@@ -209,7 +210,7 @@ def main():
 
     pd.set_option("display.width", 250)
     pd.set_option("display.max_columns", 30)
-    print(f"\nEvery row against base (dev middle dates, {args.label}); commit-level 95% interval:")
+    print(f"\nEvery row against base (dev middle dates, {args.label}); {harness.interval_kind(summ)} 95% interval:")
     show = ["recall_20", "recall_10", "recall_30", "files_read", "popt", "found_files", "positives",
             "diff_vs_ref", "ci_low", "ci_high"]
     print(summ[[x for x in show if x in summ]].round(3).to_string())

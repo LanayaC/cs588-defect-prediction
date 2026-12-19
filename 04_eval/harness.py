@@ -52,19 +52,24 @@ def _fix_lists(day):
 
 
 def evaluate(df: pd.DataFrame, methods, eval_dates, mode="rolling", tie_rule="random",
-             seed=seeds.RANDOM_BASELINE, train_dates=None, keep_scores=False):
+             seed=seeds.RANDOM_BASELINE, train_dates=None, keep_scores=False, train_df=None, fit_cache=None):
     """df: rows of ONE project (dev rows, plus the evaluation rows if they are separate), with label,
     loc, path, date, the method columns and optionally fix_commits.
-    train_dates: in mode 'fixed', the dates to train on (default: group_name == 'oldest')."""
+    train_dates: in mode 'fixed', the dates to train on (default: group_name == 'oldest').
+    train_df: rows to train on instead of df's own, e.g. the dev rows of all projects (one model for all
+    projects); the same date rule applies (rolling: only dates before the evaluated date).
+    fit_cache: a dict shared between calls with the same train_df in rolling mode, so the model of a date is
+    fit once for all projects; keyed by (learner, columns, date)."""
     project = df.project.iloc[0]
     rng = np.random.default_rng(seed)
     rows, found, fixes, scores = [], {m.name: {} for m in methods}, {}, []
     for d in sorted(eval_dates):
         day = df[df.date == d].reset_index(drop=True)
+        src = df if train_df is None else train_df
         if mode == "rolling":
-            tr = df[df.date < d]
+            tr = src[src.date < d]
         else:
-            tr = df[df.date.isin(train_dates)] if train_dates is not None else df[df.group_name == "oldest"]
+            tr = src[src.date.isin(train_dates)] if train_dates is not None else src[src.group_name == "oldest"]
         fixes[(project, d)] = _fix_lists(day)
         pos = day.label.to_numpy() == 1
         fitted = {}
@@ -81,7 +86,14 @@ def evaluate(df: pd.DataFrame, methods, eval_dates, mode="rolling", tie_rule="ra
             else:
                 fk = (m.learner, m.cols)
                 if fk not in fitted:
-                    fitted[fk] = learners.make(m.learner).fit(tr, list(m.cols)).predict(day)
+                    ck = (m.learner, m.cols, d)
+                    if fit_cache is not None and mode == "rolling" and ck in fit_cache:
+                        model = fit_cache[ck]
+                    else:
+                        model = learners.make(m.learner).fit(tr, list(m.cols))
+                        if fit_cache is not None and mode == "rolling":
+                            fit_cache[ck] = model
+                    fitted[fk] = model.predict(day)
                 key = MODEL_RANKINGS[m.ranking](day, fitted[fk])
                 if keep_scores:
                     scores.append(day[["project", "date", "path", "file_id", "loc", "label"]].assign(
@@ -134,3 +146,10 @@ def summarize(metrics: pd.DataFrame, found: dict, fixes: dict, reference: str | 
         extra.append({"diff_vs_ref": point, "ci_low": lo, "ci_high": hi, "wilcoxon_p": w["p"],
                       "cliffs_delta": stats.cliffs_delta(a.to_numpy(), b.to_numpy()), "grouped_by_commits": grouped})
     return summ.join(pd.DataFrame(extra, index=summ.index))
+
+
+def interval_kind(summ: pd.DataFrame) -> str:
+    """'commit-level' or 'file-level': what the intervals in a summarize() table were grouped by. Snapshots
+    without the fix-commit columns fall back to file-level, and printed headers must say so."""
+    g = summ["grouped_by_commits"].dropna() if "grouped_by_commits" in summ else pd.Series(dtype=object)
+    return "commit-level" if len(g) and g.astype(bool).all() else "file-level"

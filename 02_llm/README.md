@@ -55,7 +55,7 @@ masked.
 | `history_facts.py` | Per file and date: item counts, commit-type shares, and any/share of the 3 fix-item facts (values below 0.001 set to 0), plus their keyword versions. Replaces `llm_facts.py` for the new study (kept for the draft). |
 | `keyword_facts.py` | Adds `kw_type`, the frozen keyword rule for commit type (analysis script 17). |
 
-**Open-report arm (M8; not in this version of the study, 2026-12-19):** the LLM reads a bug report open on the date plus up to 20 candidate file paths, and says which files a fix would change.
+**Open-report arm (M8; not run in this study, 2026-12-19):** the LLM reads a bug report open on the date plus up to 20 candidate file paths, and says which files a fix would change.
 
 | File | What it does |
 |---|---|

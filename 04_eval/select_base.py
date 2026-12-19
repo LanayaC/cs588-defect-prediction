@@ -10,7 +10,8 @@ Choice rule (written into PROTOCOL.md by the group, not applied automatically):
      among those, take the simplest (learner: logreg < small < small_pct < draft; ranking: per_line
      and eq1 < cbs; ties -> higher mean recall);
   3. the choice must beat EVERY simple ranking with the interval of the difference above 0. If it
-     does not, the LLM arms build on the best simple ranking instead (stated in the output).
+     does not, the LLM arms keep the choice and add the best simple ranking as a row that the llm row
+     must also beat (stated in the output).
 
 Outputs (outputs/study/phase3/): per_date_<label>.csv, summary_<label>.csv (each method against the
 draft model as it was run: draft/eq1), vs_choice_<label>.csv (the choice against every simple ranking),
@@ -35,6 +36,26 @@ def candidates():
     return [harness.Method(f"{lr}/{rk}", lr, tuple(FACTS), rk) for lr in learners.LEARNERS for rk in MODEL_RANKINGS]
 
 
+def choose(metrics, found, fixes, summ, n_boot):
+    """Steps 1-3: the best learner/ranking pair, the pairs whose interval against it includes 0, and the
+    simplest of those. Returns (best, as_good, pick)."""
+    model = [m.name for m in candidates()]
+    best = summ.loc[model, "recall_20"].idxmax()
+    vs_best = harness.summarize(metrics[metrics.method.isin(model)], {m: found[m] for m in model}, fixes,
+                                reference=best, n_boot=n_boot)
+    as_good = [m for m in model if m == best or vs_best.loc[m, "ci_high"] >= 0]
+    pick = sorted(as_good, key=lambda m: (learners.SIMPLICITY[m.split("/")[0]], RANK_SIMPLICITY[m.split("/")[1]],
+                                          -summ.loc[m, "recall_20"]))[0]
+    return best, as_good, pick
+
+
+def against_simple(metrics, found, fixes, pick, n_boot):
+    """Step 4: the choice against every simple ranking. Returns (table, {simple ranking: beaten?})."""
+    vs_pick = harness.summarize(metrics[metrics.method.isin([pick] + SIMPLE)],
+                                {m: found[m] for m in [pick] + SIMPLE}, fixes, reference=pick, n_boot=n_boot)
+    return vs_pick, {s: bool(-vs_pick.loc[s, "ci_high"] > 0) for s in SIMPLE}   # pick - s > 0 <=> s - pick < 0
+
+
 def main():
     args = study.resolve(study.parser(__doc__).parse_args())
     out = study.out_dir("phase3")
@@ -50,23 +71,16 @@ def main():
     summ = harness.summarize(metrics, found, fixes, reference="draft/eq1", n_boot=args.boot)
     summ.to_csv(out / f"summary_{args.label}.csv")
 
-    model = [m.name for m in candidates()]
-    best = summ.loc[model, "recall_20"].idxmax()
-    vs_best = harness.summarize(metrics[metrics.method.isin(model)], {m: found[m] for m in model}, fixes,
-                                reference=best, n_boot=args.boot)
-    as_good = [m for m in model if m == best or vs_best.loc[m, "ci_high"] >= 0]
-    pick = sorted(as_good, key=lambda m: (learners.SIMPLICITY[m.split("/")[0]], RANK_SIMPLICITY[m.split("/")[1]],
-                                          -summ.loc[m, "recall_20"]))[0]
-    vs_pick = harness.summarize(metrics[metrics.method.isin([pick] + SIMPLE)],
-                                {m: found[m] for m in [pick] + SIMPLE}, fixes, reference=pick, n_boot=args.boot)
+    best, as_good, pick = choose(metrics, found, fixes, summ, args.boot)
+    vs_pick, beats = against_simple(metrics, found, fixes, pick, args.boot)
     vs_pick.to_csv(out / f"vs_choice_{args.label}.csv")
-    beats = {s: bool(-vs_pick.loc[s, "ci_high"] > 0) for s in SIMPLE}      # pick - s > 0 <=> s - pick < 0
     best_simple = summ.loc[SIMPLE, "recall_20"].idxmax()
     choice = {"label": args.label, "projects": args.projects, "best": best, "as_good_as_best": as_good,
               "learner": pick.split("/")[0], "ranking": pick.split("/")[1], "choice": pick,
               "beats_every_simple_ranking": all(beats.values()), "beats": beats,
               "best_simple_ranking": best_simple,
-              "fallback": None if all(beats.values()) else f"LLM arms build on the best simple ranking: {best_simple}"}
+              "fallback": None if all(beats.values()) else
+              f"LLM arms keep the choice; the llm row must also beat the best simple ranking: {best_simple}"}
     (out / f"choice_{args.label}.json").write_text(json.dumps(choice, indent=1, default=str))
 
     pd.set_option("display.width", 250)
@@ -74,7 +88,7 @@ def main():
     show = ["recall_20", "recall_10", "recall_30", "files_read", "clean_before_first", "popt", "found_files",
             "positives", "diff_vs_ref", "ci_low", "ci_high", "wilcoxon_p", "cliffs_delta"]
     print(f"\nMean over {summ.project_dates.max()} project-dates ({args.label}); differences against draft/eq1, "
-          "commit-level 95% interval:")
+          f"{harness.interval_kind(summ)} 95% interval:")
     print(summ[[c for c in show if c in summ]].sort_values("recall_20", ascending=False).round(3).to_string())
     print(f"\nBest: {best}. As good as best (interval of the difference includes 0): {', '.join(as_good)}")
     print(f"Choice (simplest of those): {pick}")

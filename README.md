@@ -16,7 +16,7 @@ improve recall at 20% of lines of code.
 - every LLM gain must beat a set of controls;
 - budget curves replace the selector: the LLM's answers are used for 5, 10, 20, 50 or 100% of the files,
   picked by the base score or at random (nothing learned picks them);
-- the open-report arm is written but left out of this version (2026-12-19).
+- the open-report arm (M8) is written but will not be run in this study (2026-12-19).
 
 The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a hosted backend
 (`02_llm/run_openrouter.py`; another model, reported as a deviation).
@@ -39,7 +39,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 | Folder | What it is for |
 |---|---|
 | `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts; `checks/` for the data checks |
-| `02_llm/` | Prompts and scripts of the LLM arm (history text, M9) and of the open-report arm (M8, not in this version) |
+| `02_llm/` | Prompts and scripts of the LLM arm (history text, M9) and of the open-report arm (M8, not run in this study) |
 | `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
 | `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/6/7 runners; the draft's evaluation scripts |
 | `hand_labels/` | The manual checks of LLM answers |
@@ -103,7 +103,7 @@ To rebuild from the SmartSHARK dump instead:
 | `arm-history` | `04_eval/arm_controls.py --arm history` (Phase 5) | `outputs/study/phase5_history/` |
 | `budget` | `04_eval/budget.py` (Phase 6: top-scored against random picking at 5-100% of files) | `outputs/study/budget_history/` |
 | `final-test` | `04_eval/evaluate_final.py` (Phase 7; refuses unless PROTOCOL.md is frozen) | `outputs/study/test/` |
-| `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports` | the open-report arm; only with `--with-reports` (not in this version) | `data/llm/report_*.parquet`, `outputs/study/phase5_reports/` |
+| `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports` | the open-report arm; only with `--with-reports` (not run in this study) | `data/llm/report_*.parquet`, `outputs/study/phase5_reports/` |
 
 `llm-run` exits with code 2 until every LLM response is saved (without a GPU: `02_llm/run_openrouter.py`). The full order, with the
 machines, inputs and go/no-go checks, is in [PLAN.md](PLAN.md).

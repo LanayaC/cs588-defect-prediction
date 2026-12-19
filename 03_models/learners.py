@@ -34,11 +34,13 @@ LOGREG_L2 = 1.0
 
 
 def within_date_percentiles(df: pd.DataFrame, cols) -> pd.DataFrame:
-    """The six facts as percentiles within each date; other columns unchanged."""
+    """The six facts as percentiles within each date (within each project and date when df holds several
+    projects; for one project that is the same); other columns unchanged."""
     out = df[cols].astype(float).copy()
     six = [c for c in cols if c in FACTS]
     if six:
-        out[six] = df.groupby("date")[six].rank(method="average", pct=True).to_numpy()
+        keys = ["project", "date"] if "project" in df else ["date"]
+        out[six] = df.groupby(keys)[six].rank(method="average", pct=True).to_numpy()
     return out
 
 

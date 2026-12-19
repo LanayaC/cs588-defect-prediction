@@ -126,6 +126,31 @@ def test_learners_are_deterministic_and_find_the_signal(name):
     assert s1[te.label.to_numpy() == 1].mean() > s1[te.label.to_numpy() == 0].mean()
 
 
+@pytest.mark.parametrize("name", list(learners.LEARNERS))
+def test_a_saved_model_loads_back_with_the_same_scores(name, tmp_path):
+    import model_io
+    df = synthetic()
+    tr, te = df[df.date < df.date.max()], df[df.date == df.date.max()]
+    m = learners.make(name).fit(tr, FACTS)
+    info = model_io.save(m, tmp_path)
+    back = model_io.load(tmp_path / info["file"])
+    assert info["file"] == f"{name}.{'json' if name == 'logreg' else 'txt'}"
+    assert back.cols == FACTS
+    assert np.allclose(back.predict(te), m.predict(te), rtol=0, atol=1e-12)
+
+
+def test_the_logreg_file_scores_without_the_repository(tmp_path):
+    """The README's numpy-only recipe gives the same scores as the learner."""
+    import json
+
+    import model_io
+    df = synthetic()
+    m = learners.make("logreg").fit(df, FACTS)
+    d = json.loads((tmp_path / model_io.save(m, tmp_path)["file"]).read_text())
+    x = (np.log1p(df[d["columns"]].to_numpy(float).clip(0)) - d["mean"]) / d["sd"]
+    assert np.allclose(1 / (1 + np.exp(-(d["intercept"] + x @ np.array(d["weights"])))), m.predict(df))
+
+
 class Recorder:
     seen = []
 
@@ -149,6 +174,32 @@ def test_rolling_trains_only_on_earlier_dates_and_fixed_on_the_given_dates(monke
     Recorder.seen = []
     harness.evaluate(df, m, dates[2:], mode="fixed", train_dates=dates[:2])
     assert all(tr == dates[:2] for _, tr in Recorder.seen)
+
+
+def test_one_model_for_all_projects_trains_on_earlier_dates_of_every_project_once_per_date(monkeypatch):
+    fits = []
+
+    class Spy(Recorder):
+        def fit(self, df, cols):
+            fits.append((sorted(df.date.unique()), sorted(df.project.unique())))
+            return super().fit(df, cols)
+
+    monkeypatch.setattr(learners, "make", lambda name: Spy())
+    a, b = synthetic(seed=1), synthetic(seed=2).assign(project="toy2")
+    pool = pd.concat([a, b], ignore_index=True)
+    dates = sorted(a.date.unique())
+    m = [harness.Method("x", "rec", tuple(FACTS), "per_line")]
+    cache = {}
+    for df in (a, b):
+        harness.evaluate(df, m, dates[2:], train_df=pool, fit_cache=cache)
+    assert fits == [([x for x in dates if x < d], ["toy", "toy2"]) for d in dates[2:]]   # once per date, not per project
+
+
+def test_percentiles_are_within_each_project_and_date():
+    a, b = synthetic(seed=1), synthetic(seed=2).assign(project="toy2", loc=lambda d: d["loc"] * 100)
+    both = learners.within_date_percentiles(pd.concat([a, b], ignore_index=True), FACTS)
+    alone = learners.within_date_percentiles(a, FACTS)
+    assert np.allclose(both.iloc[:len(a)].to_numpy(), alone.to_numpy())
 
 
 def test_summarize_reports_differences_against_the_reference():

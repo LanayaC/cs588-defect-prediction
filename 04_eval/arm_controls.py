@@ -236,7 +236,8 @@ def main():
     pd.set_option("display.max_columns", 30)
     show = ["recall_20", "recall_10", "recall_30", "files_read", "popt", "found_files", "positives",
             "diff_vs_ref", "ci_low", "ci_high", "wilcoxon_p", "cliffs_delta"]
-    print(f"\nPhase 5, arm {args.arm} ({args.label}); differences are row minus llm, commit-level 95% interval:")
+    print(f"\nPhase 5, arm {args.arm} ({args.label}); differences are row minus llm, "
+          f"{harness.interval_kind(summ)} 95% interval:")
     print(summ[[c for c in show if c in summ]].round(3).to_string())
     if len(shuf):
         print(f"\nShuffled LLM facts (retrained, {len(shuf)} times): mean recall@20 {shuf.recall_20.mean():.3f}, "

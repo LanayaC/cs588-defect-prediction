@@ -46,6 +46,7 @@ KNOWN_PREFIXES = [
     "CONNECTOR", "CONNECOTRS", "DERBY", "HTTPCLIENT", "SOLR", "JCR",                       # draft list
     "IVY", "MATH", "WSS", "CONFIGURATION", "VFS", "OPENNLP", "COMPRESS", "PARQUET", "GIRAPH", "JCS",
     "NET", "SANTUARIO",                                                                    # 12 method projects
+    "WSS4J",                                     # misspelling of WSS- seen in a wss4j commit message ("WSS4J-126")
     "BCEL", "COLLECTIONS", "IO", "GORA", "SCXML", "VALIDATOR", "DIGESTER",                 # other hand-labelled
     "LANG", "CODEC", "BEANUTILS", "LOGGING", "DBCP", "POOL", "CLI", "JEXL", "CSV", "TEXT", "FILEUPLOAD",
     "HADOOP", "HDFS", "MAPREDUCE", "YARN", "HIVE", "HBASE", "ZOOKEEPER", "AVRO", "THRIFT", "ARROW", "SPARK",

@@ -8,7 +8,7 @@ This is the run book for the group and for the coding agents working for them. I
 
 **This version (group decision, 2026-12-19):**
 - **One LLM arm, the history arm** (M9–M11): the LLM reads each file's recent commits and past fixes once; the facts are the commit-type shares and the three fix-item answers as "any" and "share".
-- **The open-report arm (M8) is skipped** (Phase 4a), for time. Its code stays; `reproduce.py --with-reports` runs it.
+- **The open-report arm (M8) will not be run in this study** (Phase 4a), for time. Nobody needs to run it; its code stays in the repository for reference.
 - **Budget curves replace the selector** (Phase 6, M14): the LLM's answers are used for 5, 10, 20, 50 and 100% of the files, picked by the base score or at random. Nothing learned picks the files.
 - **Primary comparison:** `history:llm` (the 100% budget) against `base`, with the controls.
 
@@ -41,7 +41,7 @@ This is the run book for the group and for the coding agents working for them. I
 | `data/export/issues, issue_events, comments, commits, file_actions, files .parquet`; `event_fields.csv` | Phase 1 re-export (Mongo) | the history arm (commit messages, bug reports, comments); the status events only for the skipped report arm |
 | `data/tokenizer/` | `reproduce.py --only tokenizer` | `build_inputs.py`, `report_inputs.py`, `run_qwen.py` |
 | `data/llm/inputs.parquet`, `input_map.parquet` → `answers.parquet` | Phase 4b | history arm |
-| `data/llm/open_reports.parquet`, `report_inputs.parquet`, `report_map.parquet`, `report_candidates.parquet` → `report_answers.parquet` | Phase 4a | report arm (not in this version) |
+| `data/llm/open_reports.parquet`, `report_inputs.parquet`, `report_map.parquet`, `report_candidates.parquet` → `report_answers.parquet` | Phase 4a | report arm (not run) |
 | `data/llm/responses/`, `data/llm/runs/` | the LLM run (GPU or hosted) | the cache; zip and share |
 | `data/processed/test_labels_<project>.parquet` | Phase 7 only (Mongo, after the freeze) | the test |
 
@@ -59,7 +59,7 @@ PILOT="manifoldcf cayenne"
 | 1 | Data: re-export, rebuild, checks | Mongo, then CPU | the rebuild matches the old labels; coverage and project tables exist | Phase 1 rows |
 | 3 | Base model and ranking | CPU | the choice file exists | `base_learner`, `ranking` |
 | 2 | Power, win rule | CPU | the smallest detectable difference is known | `win_rule_recall` |
-| 4a | Report arm | – | **skipped in this version** (M8) | – |
+| 4a | Report arm | – | **not run in this study** (M8) | – |
 | 4b | History arm: inputs, hand check, LLM run, facts | CPU + GPU (or hosted) | facts exist; hand-check kappa recorded | M11 row, LLM backend row |
 | 5 | The history arm against its controls | CPU | verdict file exists (PASS or FAIL) | Phase 5 row |
 | 6 | Budget curves: top-scored against random picking | CPU | curve file exists | Phase 6 row |
@@ -134,6 +134,7 @@ Zip `data/processed/` and `data/export/` with the date and put them on the Drive
 
   If it does not, the file says so, and the LLM arms are also compared against the best simple ranking (Phase 5 adds that row).
 - **Write in PROTOCOL.md:** `base_learner`, `ranking`, and whether step 4 passed.
+- **Models to share:** `04_eval/base_models.py --snapshots data/<release>/parquet` runs the same table per project for the 12 method projects and saves every learner fit on each project's dev dates (LightGBM text files, logistic regression as JSON), with a README, a manifest per project and a zip, in `outputs/base_models/`. It does not change `choice_<label>.json`.
 
 ## Phase 2. Power and the win rule (M5)
 
@@ -147,7 +148,7 @@ Zip `data/processed/` and `data/export/` with the date and put them on the Drive
 
 ## Phase 4a. Report arm (M8): bug reports open on the date → file paths
 
-**Skipped in this version (2026-12-19).** Kept for reference and for a later version; run it with `reproduce.py --with-reports`.
+**Not run in this study (group decision, 2026-12-19).** Skip this phase. The steps below only document the design; nobody should run them for this study.
 
 **Step 1: open reports and the go/no-go (CPU).**
 ```
@@ -242,7 +243,7 @@ The facts per file and date (`data/llm/history_facts.parquet`):
 .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history                                 # 40 shuffles
 .venv/Scripts/python.exe 04_eval/arm_controls.py --arm history --label label                   # sensitivity
 ```
-(The report-arm column below is kept for reference; that arm is skipped in this version.)
+(The report-arm column below is kept for reference; that arm is not run in this study.)
 - **The setup:** one model for all files, with the Phase-3 learner and ranking (read from PROTOCOL.md, or from the Phase-3 choice file while PROTOCOL.md says `TBD`). It runs rolling over the middle dates of the 12 projects.
 - **The rows:** each row adds columns to the six facts.
 
@@ -368,7 +369,7 @@ The facts per file and date (`data/llm/history_facts.parquet`):
    - Qwen3 may have seen these public projects;
    - the input cap (6,000 tokens per history input);
    - if the hosted backend was used: another model than the pinned one, served without a seed;
-   - the open-report arm was not run in this version;
+   - the open-report arm (M8) was designed but not run, for time: say so, and name it as future work;
    - drift;
    - SmartSHARK link errors;
    - the pilot test was opened early.

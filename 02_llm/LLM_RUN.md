@@ -105,7 +105,7 @@ same inputs, prompts and settings reads them by key and gets the same answers.
 ## Methodology v2: arms and one cache
 - **History arm:** prompts `fix_item` v3 and `commit_message` v2 (evidence first). Their request keys differ
   from the draft's, so the whole history arm is generated again: `run_qwen.py` (default `--arm history`).
-- **Report arm (not in this version of the study, 2026-12-19):** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
+- **Report arm (not run in this study, 2026-12-19):** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
   - Inputs: `data/llm/report_inputs.parquet`.
   - Each request's schema keeps only that report's candidates (`F01`...`Fn`), and `max_tokens` is 400
     (`llm_config.json`, `report_arm`).
