@@ -108,6 +108,19 @@ def test_type_probabilities_over_four_values():
     assert row["type_p_cleanup"] == pytest.approx(math.exp(-2.5) / z)
 
 
+def test_hosted_response_finds_the_answer_token_by_bytes():
+    # run_openrouter.py: no token ids, only token strings and their UTF-8 byte lengths. The quote holds
+    # a 2-byte character, so a character count and a byte count of the text before the answer differ.
+    toks = ['{"', 'type_quote', '":"', 'Grö', 'ße fix', '","', 'type', '":"', 'fix', '"}']
+    top = {8: [[None, -0.1, 1, "fix"], [None, -2.5, 2, "clean"]]}
+    resp = {"text": "".join(toks), "tokens": toks, "token_ids": None,
+            "token_nbytes": [len(t.encode("utf-8")) for t in toks],
+            "logprobs": [top.get(i, [[None, 0.0, 1, t]]) for i, t in enumerate(toks)]}
+    row = llm.parse_response(resp, llm.load_prompt("commit_message")["schema"], decode=None)
+    assert row["type"] == "fix" and row["type_evidence"] == "Größe fix"
+    assert row["type_p_fix"] == pytest.approx(math.exp(-0.1) / (math.exp(-0.1) + math.exp(-2.5)))
+
+
 def test_truncated_json_still_gives_the_answers():
     toks = ['{"', 'type_quote', '":"', 'tidy up', '","', 'type', '":"', 'cleanup', '"']
     resp, decode = response(toks, {7: [("cleanup", -0.5), ("fix", -1.0)]})

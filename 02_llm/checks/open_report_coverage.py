@@ -45,7 +45,7 @@ def coverage(projects, label):
     rows = []
     for p in projects:
         df = load_dev(p, ["oldest", "middle"], label=label)
-        if df.fix_commits is None:
+        if df.fix_commits is None or df.fix_commits.isna().all():
             raise SystemExit(f"{p}: snapshots have no fix-commit column; rebuild with the methodology-v2 build")
         open_on = opened[opened.project == p].groupby("date").issue_id.apply(set).to_dict()
         for d, day in df[df.label == 1].groupby("date"):

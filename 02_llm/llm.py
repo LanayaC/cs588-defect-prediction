@@ -191,6 +191,26 @@ def value_position(text: str, field: str, values) -> tuple:
     return None, None
 
 
+def _token_at(resp: dict, char: int, decode):
+    """Index of the generated token that covers character `char` of the response text.
+    vLLM responses carry token ids (decoded with the pinned tokenizer). Hosted responses
+    (run_openrouter.py) carry no ids, only each token's UTF-8 byte length, so the position is
+    found in bytes; without byte lengths, in characters of the token strings."""
+    if resp.get("token_ids") is not None:
+        ids = resp["token_ids"]
+        return next((i for i in range(len(ids)) if len(decode(ids[:i + 1])) > char), None)
+    if resp.get("token_nbytes") is not None:
+        target, lengths = len(resp["text"][:char].encode("utf-8")), resp["token_nbytes"]
+    else:
+        target, lengths = char, [len(t) for t in resp.get("tokens") or []]
+    acc = 0
+    for i, n in enumerate(lengths):
+        acc += n
+        if acc > target:
+            return i
+    return None
+
+
 def value_probs(resp: dict, field: str, values, decode) -> dict:
     """Answer for `field` and the probability of each allowed value.
 
@@ -205,8 +225,7 @@ def value_probs(resp: dict, field: str, values, decode) -> dict:
     char, answer = value_position(resp["text"], field, values)
     if char is None:
         return out
-    ids = resp["token_ids"]
-    pos = next((i for i in range(len(ids)) if len(decode(ids[:i + 1])) > char), None)
+    pos = _token_at(resp, char, decode)
     if pos is None or pos >= len(resp["logprobs"]):
         return out
     mass = {v: 0.0 for v in values}
