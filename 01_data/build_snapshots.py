@@ -29,6 +29,8 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
   that is not a package or import statement (RULE 2, has_real_bugfix_line).
   label_clean_checked = False when label = 1, label_clean = 0 and at least one of those fixes
   has no hand-validated line labels for that file (so the 0 is unchecked); True otherwise.
+- label_fix_commits / label_clean_fix_commits (methodology-v2, change M3): the fix commits behind
+  each positive (empty lists for negatives and on the newest dates), for commit-level intervals.
 
 Usage: .venv/Scripts/python.exe 01_data/build_snapshots.py [project ...]
        (set SMARTSHARK_MONGO_PORT=27018 to read the 4.4 restore; default 27017)
@@ -446,12 +448,21 @@ def snapshot(project, d, fa_join, path_to_file, edges, cache, generated, chain, 
         snap["label"] = pd.array([int(x) for x in lab], dtype="Int8")
         snap["label_clean"] = pd.array([int(x) for x in cln], dtype="Int8")
         snap["label_clean_checked"] = pd.array(chk, dtype="boolean")
+        # methodology-v2 (change M3): the fix commits behind each positive, so intervals can resample
+        # fix commits instead of files (one commit that fixes 13 files is one piece of evidence)
+        by_file = {f: set(map(str, g)) for f, g in win.groupby("file_id").commit_id}
+        by_file_clean = {f: set(map(str, g)) for f, g in win[win.line_label == "bugfix"].groupby("file_id").commit_id}
+        snap["label_fix_commits"] = [sorted(set().union(*(by_file.get(i, set()) for i in c))) for c in chains]
+        snap["label_clean_fix_commits"] = [sorted(set().union(*(by_file_clean.get(i, set()) for i in c)))
+                                           for c in chains]
         stats.update(label_positives=sum(lab), label_clean_positives=sum(cln),
                      label_clean_unchecked=sum(not x for x in chk))
     else:
         snap["label"] = pd.array([pd.NA] * len(snap), dtype="Int8")   # final test: closed
         snap["label_clean"] = pd.array([pd.NA] * len(snap), dtype="Int8")
         snap["label_clean_checked"] = pd.array([pd.NA] * len(snap), dtype="boolean")
+        snap["label_fix_commits"] = [[] for _ in range(len(snap))]
+        snap["label_clean_fix_commits"] = [[] for _ in range(len(snap))]
     snap["snapshot_commit"] = head
     stats.update(files_kept=len(snap), lizard_failed=int(snap.lizard_failed.sum()), snapshot_commit=head)
     snap.attrs["stats"] = stats

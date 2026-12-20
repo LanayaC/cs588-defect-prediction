@@ -1,7 +1,7 @@
 # Columns of the snapshot files
 
 One file per project: `snapshots_<project>.parquet` (and `.csv` in the release folder). One row = one
-production Java file on one prediction date. 26 columns, in file order. "Before d" means strictly before
+production Java file on one prediction date. 28 columns, in file order. "Before d" means strictly before
 the prediction date d (00:00 UTC); all times are commit (committer) times in UTC.
 
 | Column | Type | Meaning |
@@ -31,7 +31,16 @@ the prediction date d (00:00 UTC); all times are commit (committer) times in UTC
 | `label` | int (0/1, empty on newest) | 1 if a validated bug-fix commit changed the file (or the name it was renamed to) in the 6 months from d. Empty on the 3 newest dates. |
 | `label_clean` | int (0/1, empty on newest) | 1 if such a fix commit has at least one hand-labelled bug-fix line in this file that is not a `package` or `import` statement. Always 0 for manifoldcf and cayenne (no hand labels). Empty on the 3 newest dates. |
 | `label_clean_checked` | bool (empty on newest) | False if `label` = 1 and `label_clean` = 0 and at least one of the fixes has no hand line labels for this file, so its 0 is not checked by hand. True otherwise. Empty on the 3 newest dates. |
+| `label_fix_commits` | list of text | SmartSHARK commit ids of the validated bug-fix commits in the 6 months from d that make `label` = 1: every such commit that changed the file (or the name it was renamed to), sorted, each once. Empty list when `label` = 0 and on the 3 newest dates. **Outcome, not a feature: see below.** |
+| `label_clean_fix_commits` | list of text | The same, only the fix commits that make `label_clean` = 1: the file's change in that commit has at least one hand-labelled bug-fix line that is not a `package` or `import` statement. Empty list when `label_clean` = 0 and on the 3 newest dates; always empty for manifoldcf and cayenne. **Outcome, not a feature: see below.** |
 | `snapshot_commit` | text | Git hash of the mainline commit whose files make up date d. |
+
+**`label_fix_commits` and `label_clean_fix_commits` come from the 6 months AFTER the date.** They are part
+of the outcome, like `label` and `label_clean`: a list is non-empty exactly when its label is 1. Never use
+them, or anything computed from them (such as their length), as a model feature, a baseline, a selector input
+or a ranking key; that would hand the model the answer. They are only for grouping rows when computing
+confidence intervals: rows made buggy by the same fix commit are resampled together, because one commit that
+fixes 13 files is one piece of evidence, not 13.
 
 Commits counted everywhere are non-merge commits reachable from the main branch. A "validated bug-fix commit"
 is one with `labels.validated_bugfix = True` in SmartSHARK. The full rules are in `DATA_RULES.md`.
