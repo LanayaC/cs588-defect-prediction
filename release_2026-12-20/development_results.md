@@ -24,7 +24,7 @@ All 19 methods in `base_models_per_project/results/` were reproduced on every da
 | **`llm`** (base + counts + Qwen features) | **0.2848** | |
 | `base` (LightGBM, six facts) | 0.2868 | −0.0020 (−0.039, +0.036) |
 | `counts` | 0.2868 | −0.0020 (−0.039, +0.036) |
-| `random3` | 0.2628 | +0.022 (−0.021, +0.080) |
+| `random3` | 0.2628 | +0.022 (−0.021, +0.079) |
 | `nonllm` (keyword features) | 0.2775 | +0.007 (−0.042, +0.059) |
 | `rounded` | 0.2815 | +0.003 (−0.023, +0.032) |
 | past fixes (simple ranking) | 0.3129 | −0.026 (−0.079, +0.033) |
@@ -43,15 +43,29 @@ Three strategies pick the same number of files, K:
 - **Random:** 20 draws per date.
 - **Boundary (V20):** the files nearest the 20% inspection cutoff of the base model's Equation 1 order, where Qwen has the best chance of changing the decision. It takes floor(K/2) files from inside the cutoff and the rest from outside, and fills any shortage from the other side. Tied scores are averaged over 20 seeded orders. No label or Qwen answer is used to pick files.
 
+| Budget | K (median files) | Top | Random | Boundary | Boundary − top (95%) | Boundary − random (95%) |
+|---|---:|---:|---:|---:|---|---|
+| **5%** | 16 | 0.2924 | 0.2800 | 0.2864 | −0.006 (−0.044, +0.029) | +0.006 (−0.037, +0.045) |
+| 10% | 33 | 0.2745 | 0.2776 | 0.2712 | −0.003 (−0.015, +0.007) | −0.006 (−0.035, +0.025) |
+| 20% | 67 | 0.2842 | 0.2751 | 0.2860 | +0.002 (−0.001, +0.007) | +0.011 (−0.013, +0.043) |
+| 50% | 159.5 | 0.2848 | 0.2693 | 0.2848 | 0.000 | +0.016 (−0.0003, +0.036) |
+| 100% | 207 | 0.2848 | = `llm` | = `llm` | | |
+
+K is the number of files Qwen reads on a date; at 100% it reads every file that has history. The medians are over the 88 project-dates and are the same for both labels.
+
+For `label` (sensitivity; `base` 0.2812):
+
 | Budget | Top | Random | Boundary | Boundary − top (95%) | Boundary − random (95%) |
 |---|---:|---:|---:|---|---|
-| **5%** | 0.2924 | 0.2800 | 0.2864 | −0.006 (−0.044, +0.029) | +0.006 (−0.037, +0.045) |
-| 10% | 0.2745 | 0.2776 | 0.2712 | −0.003 (−0.015, +0.007) | −0.006 (−0.035, +0.025) |
-| 20% | 0.2842 | 0.2751 | 0.2860 | +0.002 (−0.001, +0.007) | +0.011 (−0.013, +0.043) |
-| 50% | 0.2848 | 0.2693 | 0.2848 | 0.000 | +0.016 (−0.0003, +0.036) |
-| 100% | 0.2848 | = `llm` | = `llm` | | |
+| 5% | 0.2631 | 0.2723 | 0.2625 | −0.001 (−0.036, +0.038) | −0.010 (−0.039, +0.023) |
+| 10% | 0.2594 | 0.2733 | 0.2579 | −0.001 (−0.019, +0.014) | −0.015 (−0.045, +0.017) |
+| 20% | 0.2688 | 0.2726 | 0.2678 | −0.001 (−0.006, +0.004) | −0.005 (−0.032, +0.025) |
+| 50% | 0.2656 | 0.2632 | 0.2656 | 0.000 | +0.002 (−0.012, +0.019) |
+| 100% | 0.2656 | = `llm` | = `llm` | | |
 
 No interval between strategies excludes zero, on either label.
+
+The full RQ2 tables are in `results/`, and the boundary script is in [boundary/](boundary/README.md).
 
 **Why 5% is the main boundary comparison.** Reading 20% of the lines covers a median of about 13 files. At the 5% budget K has a median of 16 files, so boundary has to choose. At 10%, 20% and 50%, half of K already covers every inspected file on 69%, 92% and 100% of the dates, and boundary and top share 92% to 96% of their files.
 
@@ -76,4 +90,4 @@ At 5% (`label_clean`):
 
 ## Known issue: Wilcoxon p-values
 
-`stats.wilcoxon` drops only differences that are exactly zero. Averaged rows can differ by rounding noise (below 1e-9), which it counts as real differences. On the budget table of 2026-12-19, rounding first changes p from 0.0055 to 0.0085 at 10% and from 0.033 to 0.044 at 50%. The recalls and intervals are not affected, and no conclusion here uses these p-values.
+`stats.wilcoxon` drops only differences that are exactly zero. Averaged rows can differ by rounding noise (below 1e-9), which it counts as real differences. On the budget table of 2026-12-19, rounding first changes p from 0.0056 to 0.0086 at 10% and from 0.032 to 0.043 at 50%. The recalls and intervals are not affected, and no conclusion here uses these p-values.

@@ -1,0 +1,6 @@
+budget,project_dates,k_median,inspected_files_median,share_of_dates_half_k_covers_inspected
+0.05,88,16,14,0.0227273
+0.1,88,33,14,0.704545
+0.2,88,67,14,0.875
+0.5,88,159.5,14,0.977273
+1,88,207,14,
