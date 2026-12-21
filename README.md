@@ -25,7 +25,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 |---|---|
 | [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) | what changed, why, and where in the code |
 | [PLAN.md](PLAN.md) | how to run every phase, what is compared and what is reported |
-| [PROTOCOL.md](PROTOCOL.md) | the decisions frozen before the test (the test code refuses to run until then) |
+| [study_settings.py](study_settings.py) | the settings of the study and of the final test |
 | [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md) | the weak points and the evidence behind every change |
 
 ## Status
@@ -35,7 +35,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 - Methodology v2: code and tests done, checked end to end on the pilot. On 2026-12-19: the history arm on
   the pilot and on commons-math + wss4j (both FAIL), base models on the 12 projects, and, with hosted LLM
   answers, the history arm and budget curves on all 12 projects (FAIL: `llm` 0.289 against `base` 0.287, base
-  small LightGBM + Equation 1). The group chose that base model (PROTOCOL.md; deviation V16) and Qwen3-8B as the
+  small LightGBM + Equation 1). The group chose that base model (`study_settings.py`; deviation V16) and Qwen3-8B as the
   study's LLM, so the hosted-answer results are provisional. Every table is in `release_2026-12-19/`; the hand-off
   for the LLM round is `base_models_per_project/`. What is left: PLAN.md, "Still to do". The newest 3 dates are
   still closed.
@@ -50,7 +50,7 @@ The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a ho
 | `hand_labels/` | The manual checks of LLM answers |
 | `release_2026-12-15/`, `release_2026-12-19/` | Dated releases of models and result tables, committed on purpose (each README explains) |
 | `base_models_per_project/` | **Start here for the LLM round:** the base models trained on each of the 12 projects separately, their results without any LLM, and the steps to run the LLM round on top |
-| `protocol.py`, `PROTOCOL.md` | The study protocol and the guard that keeps the test closed |
+| `study_settings.py` | The study's settings, read by the runners in `04_eval/` |
 
 ## How to reproduce
 All commands run from the repo root. Windows paths are shown; elsewhere use
@@ -109,7 +109,7 @@ To rebuild from the SmartSHARK dump instead:
 | `history-facts` | `02_llm/history_facts.py` | `data/llm/history_facts.parquet` |
 | `arm-history` | `04_eval/arm_controls.py --arm history` (Phase 5) | `outputs/study/phase5_history/` |
 | `budget` | `04_eval/budget.py` (Phase 6: top-scored against random picking at 5-100% of files) | `outputs/study/budget_history/` |
-| `final-test` | `04_eval/evaluate_final.py` (Phase 7; refuses unless PROTOCOL.md is frozen) | `outputs/study/test/` |
+| `final-test` | `04_eval/evaluate_final.py` (Phase 7) | `outputs/study/test/` |
 | `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports` | the open-report arm; only with `--with-reports` (not run in this study) | `data/llm/report_*.parquet`, `outputs/study/phase5_reports/` |
 
 `llm-run` exits with code 2 until every LLM response is saved (without a GPU: `02_llm/run_openrouter.py`). The full order, with the

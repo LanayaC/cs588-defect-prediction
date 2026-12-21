@@ -5,14 +5,16 @@ the test is simulated from the development data, keeping the commit clumps:
   - each project contributes its 3 test dates; each simulated test date copies one of the project's
     middle dates (drawn with replacement): its positives and which fix commits made them;
   - the reference method finds each fix commit's positives with probability p0 (its dev recall at
-    20%); the new method with p0 + delta. Positives of one commit are found together (the same
-    random draw), which is what clumping does to the evidence;
+    20%); the new method with p0 + delta. The new method also LOSES some positives the reference finds:
+    a share `loss` of all positives (--loss), and gains loss + delta. Without losses (--loss 0, the
+    version of 2026-12-19) the two methods never disagree in the reference's favour and power is
+    overstated. Positives of one commit are found together, which is what clumping does to the evidence;
   - a simulated study "wins" when the commit-level 95% interval of the difference (stats.py) is above 0.
 Power = share of simulated studies that win. The smallest delta with power >= 0.8 is the smallest
-difference the test can detect; the win rule in PROTOCOL.md should not be smaller.
+difference the test can detect; the win rule in study_settings.py should not be smaller.
 
 Outputs (outputs/study/power/): power_<label>.csv
-Usage: .venv/Scripts/python.exe 04_eval/power.py [--pilot] [--label ...] [--p0 0.35] [--sims 100] [--boot 200]
+Usage: .venv/Scripts/python.exe 04_eval/power.py [--pilot] [--label ...] [--p0 0.35] [--loss 0.045] [--sims 100] [--boot 200]
        (--p0 default: the Phase-3 choice's mean dev recall at 20%, if select_base.py has run)
 """
 import json
@@ -26,6 +28,9 @@ import stats  # noqa: E402
 
 DELTAS = [0.02, 0.04, 0.06, 0.08, 0.10, 0.12, 0.15, 0.20]
 TEST_DATES = 3
+# Share of positives the base finds and the LLM model loses on the dev dates: 34 of 754 (label_clean, Qwen3-8B;
+# release_2026-12-20/development_results.md, RQ1).
+LOSS = 34 / 754
 
 
 def templates(df):
@@ -42,8 +47,11 @@ def templates(df):
     return out
 
 
-def simulate(tmpl: dict, p0: float, delta: float, sims: int, boot: int, rng) -> float:
-    wins = 0
+def simulate(tmpl: dict, p0: float, delta: float, sims: int, boot: int, rng, loss: float = LOSS):
+    """(power, mean half-width of the 95% interval)."""
+    if not (0 <= loss <= p0 and loss + delta <= 1 - p0):
+        raise ValueError("need 0 <= loss <= p0 and loss + delta <= 1 - p0")
+    wins, half = 0, []
     for s in range(sims):
         fa, fb, fixes, projects = {}, {}, {}, {}
         for p, ts in tmpl.items():
@@ -55,18 +63,21 @@ def simulate(tmpl: dict, p0: float, delta: float, sims: int, boot: int, rng) -> 
                 first = np.array([u[x[0]] for x in lists])
                 k = (p, j)
                 fb[k] = (first < p0).astype(float)
-                fa[k] = (first < p0 + delta).astype(float)
+                # lost: the lowest `loss` of the found range; gained: loss + delta just above it
+                fa[k] = ((first >= loss) & (first < p0 + loss + delta)).astype(float)
                 fixes[k] = lists
                 projects[p].append(j)
-        _, lo, _, _ = stats.commit_bootstrap_diff(fa, fb, fixes, projects, n_boot=boot,
+        _, lo, hi, _ = stats.commit_bootstrap_diff(fa, fb, fixes, projects, n_boot=boot,
                                                   seed=int(rng.integers(1 << 31)))
         wins += lo > 0
-    return wins / sims
+        half.append((hi - lo) / 2)
+    return wins / sims, float(np.mean(half))
 
 
 def main():
     ap = study.parser(__doc__)
     ap.add_argument("--p0", type=float, default=None)
+    ap.add_argument("--loss", type=float, default=LOSS)
     ap.add_argument("--sims", type=int, default=100)
     ap.set_defaults(boot=200)
     args = study.resolve(ap.parse_args())
@@ -90,9 +101,10 @@ def main():
     mean_pos = float(np.mean(per_date))
     rows = []
     for d in DELTAS:
-        pw = simulate(tmpl, p0, d, args.sims, args.boot, rng)
-        rows.append({"delta_recall": d, "power": pw, "files_per_date": d * mean_pos})
-        print(f"  delta {d:.2f} (about {d * mean_pos:.1f} files per test date): power {pw:.2f}", flush=True)
+        pw, half = simulate(tmpl, p0, d, args.sims, args.boot, rng, args.loss)
+        rows.append({"delta_recall": d, "power": pw, "files_per_date": d * mean_pos,
+                     "ci_half_width": half, "loss": args.loss, "p0": p0, "sims": args.sims})
+        print(f"  delta {d:.2f} (about {d * mean_pos:.1f} files per test date): power {pw:.2f}, interval +-{half:.3f}", flush=True)
     res = pd.DataFrame(rows)
     res.to_csv(out / f"power_{args.label}.csv", index=False)
     ok = res[res.power >= 0.8]

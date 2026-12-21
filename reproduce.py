@@ -118,7 +118,7 @@ STAGES = {
                     [py("04_eval/arm_controls.py", "--arm", "history")]),
     "budget": ("Phase 6: budget curves, top-scored against random picking, 5-100% of files (M14)",
                 [py("04_eval/budget.py", "--arm", "history")]),
-    "final-test": ("Phase 7: the test, once; refuses unless PROTOCOL.md is frozen and committed",
+    "final-test": ("Phase 7: the test (needs the test labels and the LLM facts)",
                    [py("04_eval/evaluate_final.py")]),
 }
 # The open-report arm (M8) is not run in this study (2026-12-19, time); its code is kept and

@@ -196,7 +196,7 @@ The three rankings turn scores into a reading order; files are read until 20% of
   `results/pooled_method_vs_best.csv` compares every pair with the best one. The intervals are {intervals}.
 - `results/choice_method.json`: what the Phase 3 rule picks (the simplest pair as good as the best), and
   whether it beats every simple ranking.
-- These are development results only. Which learner the study uses is decided in PROTOCOL.md (still open when
+- These are development results only. Which learner the study uses is decided in study_settings.py (still open when
   these files were built).
 """
 

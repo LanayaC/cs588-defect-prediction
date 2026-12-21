@@ -3,7 +3,7 @@
 This file lists the parts of [`analysis_2026-12-16/IMPLEMENTATION_PLAN.md`](analysis_2026-12-16/IMPLEMENTATION_PLAN.md) that are now in the code. For each change it gives what was done before, what is done now, the reason in one or two lines, and where the code is.
 - Full evidence for every reason: the plan, sections 1–2. Weak-point codes such as A4 or D6 refer to its section 1.
 - How to run everything, step by step: [PLAN.md](PLAN.md).
-- The decisions to freeze before the test: [PROTOCOL.md](PROTOCOL.md).
+- The settings of the study and the final test: [study_settings.py](study_settings.py). **PROTOCOL.md, `protocol.py` and the freeze check described below (M5) were removed on 2026-12-21 (deviation V23).**
 
 **Revision of 2026-12-19 (group decision).** Three things changed since the first version of this file:
 - **The open-report arm (M8) will not be run in this study,** for time, and no result of it will be reported. Its code stays in the repository, unit-tested, as a documented design (`reproduce.py --with-reports` would run it). The history arm (M9–M11) is now the only LLM arm, so `main_arm: history`.

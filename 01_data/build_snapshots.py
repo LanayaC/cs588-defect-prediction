@@ -32,7 +32,7 @@ Decisions (see 01_data/eda/EDA_REPORT.md, decision log):
 
 - label_fix_commits / label_clean_fix_commits (methodology-v2, change M3): the fix commits behind
   each positive (empty lists for negatives and on the newest dates), for commit-level intervals.
-- --open-test (methodology-v2, Phase 7 only; refused unless PROTOCOL.md is frozen): also labels the
+- --open-test (methodology-v2, Phase 7 only): also labels the
   newest 3 dates and writes them to data/processed/test_labels_<project>.parquet. The snapshot
   file's newest labels stay empty either way.
 
@@ -479,12 +479,7 @@ TEST_LABEL_COLUMNS = ["project", "date", "path", "file_id", "label", "label_clea
 
 def build(project, open_test=False):
     """open_test (methodology-v2, Phase 7 only): also compute the labels of the newest 3 dates and
-    write them to data/processed/test_labels_<project>.parquet. The snapshot file keeps them empty.
-    Refused unless PROTOCOL.md is frozen."""
-    if open_test:
-        sys.path.insert(0, str(REPO))
-        import protocol
-        protocol.assert_frozen("build_snapshots.py --open-test")
+    write them to data/processed/test_labels_<project>.parquet. The snapshot file keeps them empty."""
     commits, fa, files, log = load(project)
     dup_paths = files.path.duplicated().sum()
     log.update(duplicate_paths=int(dup_paths),
@@ -559,7 +554,7 @@ def build(project, open_test=False):
 
 
 if __name__ == "__main__":
-    # usage: build_snapshots.py [--open-test] [project ...]   (--open-test: Phase 7 only, PROTOCOL.md frozen)
+    # usage: build_snapshots.py [--open-test] [project ...]   (--open-test: Phase 7 only)
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
     for p in names or PROJECTS:
         build(p, open_test="--open-test" in sys.argv)

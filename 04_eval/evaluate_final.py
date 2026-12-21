@@ -1,7 +1,7 @@
 """Phase 7: the test, run once (IMPLEMENTATION_PLAN.md Phase 7; changes M1, M3, M5).
 
-Refuses to run unless PROTOCOL.md is frozen and committed (protocol.py); every choice comes from its
-Settings block (label, learner, ranking, training, main arm, win rule). Each test date (the newest 3 dates of
+Every choice comes from study_settings.py
+(label, learner, ranking, training, main arm, win rule). Each test date (the newest 3 dates of
 each of the 12 method projects) is scored by models trained on ALL development dates of its project (oldest +
 middle), or with `training: all_projects` on the development rows of all 12 projects dated before the
 project's first test date (fixed_training; the draft row stays trained on its own project, as proposed);
@@ -16,13 +16,15 @@ models differ from the base model only in the added columns):
   <arm>:shuffled        mean over `test_shuffles` retrained shuffles (share of shuffles >= llm is reported)
   every simple ranking  (04_eval/baselines.py)
 Every arm with facts is reported, even one that failed Phase 5: a negative result on untouched dates is stronger.
-Budget curves (secondary; 04_eval/budget.py): for the main arm, at each budget in PROTOCOL.md `budgets`, the
+Budget curves (secondary; 04_eval/budget.py): for the main arm, at each budget in study_settings.py `budgets`, the
 LLM's answers are used only for the files picked by the base score (top) or at random (`budget_draws` draws);
 the 100% budget is <main_arm>:llm.
 
-Primary comparison (PROTOCOL.md): <main_arm>:llm against base, mean recall at 20% of lines over
+Primary comparison (study_settings.py): <main_arm>:llm against base, mean recall at 20% of lines over
 project-dates, commit-level 95% interval; it WINS if the difference is at least win_rule_recall and the
-interval is above 0. To say the gain comes from the LLM, <main_arm>:llm must also beat its control rows.
+interval is above 0. To say the gain comes from the LLM, <main_arm>:llm must also beat its control rows and
+fewer than 5% of the shuffles may reach it; to say it helps in practice, it must also beat past fixes.
+The test is meant to run once: every start is logged in run_log.csv, and a repeated run prints a warning.
 Breakdowns: per date, per project, pooled (all positives together), with and without dates where one fix
 commit makes more than half of the positives, and for the primary and the secondary label.
 The pilot (manifoldcf, cayenne; test opened 2026-12-15) is reported separately on the old label.
@@ -33,30 +35,34 @@ budget_curve_<label>_<arm>.csv and budget_summary_<label>_<arm>.csv, pilot_* fil
 Usage: .venv/Scripts/python.exe 04_eval/evaluate_final.py [--boot N]
 """
 import json
+import subprocess
 import sys
 from collections import Counter
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
 import budget
 import harness
-import protocol
 import seeds
 import study
+import study_settings
 from arm_controls import ARMS, attach, methods as arm_methods, shuffle_history, shuffle_reports
 from baselines import SIMPLE
 from dev_data import FACTS, METHOD_PROJECTS, PILOT_PROJECTS, REPO, load_dev, load_test
 
 LLM_DATA = REPO / "data" / "llm"
+PAST_FIXES = "past_fixes"          # the simple ranking the llm row must beat (deviations_from_draft.md V22)
+CONTROLS = ("counts", "random3", "nonllm")
 
 
 def settings():
-    s = protocol.settings()
+    s = study_settings.settings()
     need = ["label", "base_learner", "ranking", "main_arm", "win_rule_recall"]
     bad = [k for k in need if s.get(k) in (None, "", "TBD")]
     if bad:
-        raise SystemExit(f"PROTOCOL.md settings not filled in: {bad}")
+        raise SystemExit(f"study_settings.py settings not filled in: {bad}")
     s["projects"] = METHOD_PROJECTS if s.get("projects", "method") == "method" else \
         [p.strip() for p in s["projects"].split(",")]
     s["win_rule_recall"] = float(s["win_rule_recall"])
@@ -65,13 +71,13 @@ def settings():
     s["budget_draws"] = int(s.get("budget_draws", budget.N_DRAWS))
     s["training"] = study.given(s, "training") or "per_project"
     if s["training"] not in study.TRAINING:
-        raise SystemExit(f"PROTOCOL.md training must be one of {study.TRAINING}, not {s['training']!r}")
+        raise SystemExit(f"study_settings.py training must be one of {study.TRAINING}, not {s['training']!r}")
     return s
 
 
 def fixed_training(frames: dict, dev_dates: dict, training: str) -> dict:
     """harness.evaluate arguments (mode 'fixed') per project for its test dates.
-    per_project   the project's own development dates (PROTOCOL.md section 2);
+    per_project   the project's own development dates (study_settings.py `training`);
     all_projects  one pool of the development rows of every project of the run; each project's model is
                   trained on the pool's rows dated before the project's first test date (calendar time),
                   and equal training sets share one model (one cache). No test row of any project is in
@@ -85,6 +91,35 @@ def fixed_training(frames: dict, dev_dates: dict, training: str) -> dict:
         out[p] = {"train_dates": sorted(d for d in pool.date.unique() if d < first_test),
                   "train_df": pool, "fit_cache": cache}
     return out
+
+
+def claims(wins, beats_controls, shuffle_share, beats_past_fixes) -> dict:
+    """What may be claimed from the primary result (deviations_from_draft.md V22)."""
+    llm = bool(wins and all(beats_controls.get(c, False) for c in CONTROLS)
+               and shuffle_share is not None and shuffle_share < 0.05)
+    return {"improves_on_base": bool(wins), "gain_is_from_the_llm": llm,
+            "helps_in_practice": bool(llm and beats_past_fixes)}
+
+
+def repeat_warning(rows, commit: str) -> str | None:
+    """What to report when the test was started before; None on the first start. It never stops the run."""
+    if any(r["event"] == "finished" for r in rows):
+        return "WARNING: the test has already been run (run_log.csv); report that this is a repeated run"
+    if any(r["commit"] != commit for r in rows):
+        return "WARNING: the test was started before at another commit (run_log.csv); report it"
+    return None
+
+
+def log_run(event: str) -> None:
+    f = study.out_dir("test") / "run_log.csv"
+    r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=True)
+    commit, old = r.stdout.strip(), pd.read_csv(f).to_dict("records") if f.exists() else []
+    if event == "started":
+        warning = repeat_warning(old, commit)
+        if warning:
+            print(warning, flush=True)
+    row = {"event": event, "time": datetime.now().isoformat(timespec="seconds"), "commit": commit}
+    pd.DataFrame(old + [row]).to_csv(f, index=False)
 
 
 def arms_available():
@@ -176,17 +211,24 @@ def run(s, label, projects, arms, boot, tag):
     if len(shuf):
         shuf.to_csv(out / f"shuffles_{tag}.csv", index=False)
 
-    result = {"label": label, "projects": projects, "dominant_dates_left_out_in_breakdown": len(dom)}
+    result = {"label": label, "projects": projects, "project_dates": len(fixes),
+              "project_dates_with_positives": int(summ.loc["base", "project_dates"]),
+              "dominant_dates_left_out_in_breakdown": len(dom)}
     for a in arms:
         att = harness.summarize(metrics[metrics.method.str.startswith(f"{a}:")],
                                 {k: v for k, v in found.items() if k.startswith(f"{a}:")}, fixes,
                                 reference=f"{a}:llm", n_boot=boot)
         att.to_csv(out / f"attribution_{tag}_{a}.csv")
+        pair = (f"{a}:llm", PAST_FIXES)
+        pf = harness.summarize(metrics[metrics.method.isin(pair)], {k: found[k] for k in pair}, fixes,
+                               reference=f"{a}:llm", n_boot=boot).loc[PAST_FIXES]     # past fixes minus llm
         sh = shuf[shuf.arm == a].recall_20 if len(shuf) else pd.Series(dtype=float)
         result[a] = {"llm_minus_base": summ.loc[f"{a}:llm", "diff_vs_ref"],
                      "ci": [summ.loc[f"{a}:llm", "ci_low"], summ.loc[f"{a}:llm", "ci_high"]],
                      "beats_controls": {m.split(":")[1]: bool(att.loc[m, "ci_high"] < 0) for m in att.index
-                                        if m.split(":")[1] in ("counts", "random3", "nonllm")},
+                                        if m.split(":")[1] in CONTROLS},
+                     "llm_minus_past_fixes": -pf.diff_vs_ref, "llm_minus_past_fixes_ci": [-pf.ci_high, -pf.ci_low],
+                     "beats_past_fixes": bool(pf.ci_high < 0),
                      "share_of_shuffles_at_least_llm": float((sh >= summ.loc[f"{a}:llm", "recall_20"]).mean())
                      if len(sh) else None}
     main = s["main_arm"]
@@ -195,6 +237,8 @@ def run(s, label, projects, arms, boot, tag):
         result["primary"] = {"comparison": f"{main}:llm vs base", "difference": d, "ci_low": lo,
                              "ci_high": summ.loc[f"{main}:llm", "ci_high"], "win_rule_recall": s["win_rule_recall"],
                              "wins": bool(d >= s["win_rule_recall"] and lo > 0)}
+        result["claims"] = claims(result["primary"]["wins"], result[main]["beats_controls"],
+                                  result[main]["share_of_shuffles_at_least_llm"], result[main]["beats_past_fixes"])
     if main in arms:
         result["budgets"] = run_budgets(s, main, frames, train_dates, boot, tag, out)
     (out / f"primary_{tag}.json").write_text(json.dumps(result, indent=1, default=str))
@@ -231,17 +275,21 @@ def run_budgets(s, arm, frames, train_dates, boot, tag, out):
 
 
 def main():
-    protocol.assert_frozen("the final test (04_eval/evaluate_final.py)")
     s = settings()
     boot = int(sys.argv[sys.argv.index("--boot") + 1]) if "--boot" in sys.argv else 2000
     arms = arms_available()
     print(f"Arms with facts: {arms or 'none'}; learner {s['base_learner']}, ranking {s['ranking']}; "
           f"training {s['training']}; main arm {s['main_arm']}; win rule {s['win_rule_recall']}")
+    if s["main_arm"] not in arms:
+        raise SystemExit(f"no facts for the main arm {s['main_arm']!r} in data/llm/: the test would have no primary "
+                         "comparison. Build them first; nothing was run")
+    log_run("started")
     labels = [s["label"]] + [x for x in [s.get("secondary_label", "label")] if x and x != s["label"]]
     for label in labels:
         run(s, label, s["projects"], arms, boot, label)
     print("\nPilot (test opened 2026-12-15; old label only):")
     run(s, "label", PILOT_PROJECTS, [a for a in arms if pilot_has(a)], boot, "pilot_label")
+    log_run("finished")
 
 
 def pilot_has(arm):

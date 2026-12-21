@@ -26,7 +26,7 @@ Reported per budget (outputs/study/budget_<arm>/ on dev dates; outputs/study/tes
   the spread of random over its draws (2.5% and 97.5% quantiles of the mean over project-dates);
   files read by the LLM (mean K), the share of readable files read, and LLM items read (sum of item counts
   of the picked files: the calls a team would pay for, before deduplication).
-These comparisons are secondary (PROTOCOL.md): the primary comparison is the 100% budget (`llm`) against base.
+These comparisons are secondary (study_settings.py): the primary comparison is the 100% budget (`llm`) against base.
 
 Usage: .venv/Scripts/python.exe 04_eval/budget.py [--arm history] [--draws 20] [--budgets 0.05 0.1 0.2 0.5 1]
        [--pilot] [--label ...] [--projects ...] [--learner ...] [--ranking ...] [--boot N]

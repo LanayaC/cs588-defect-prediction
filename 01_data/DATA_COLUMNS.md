@@ -38,6 +38,6 @@ the prediction date d (00:00 UTC); all times are commit (committer) times in UTC
 Commits counted everywhere are non-merge commits reachable from the main branch. A "validated bug-fix commit"
 is one with `labels.validated_bugfix = True` in SmartSHARK. The full rules are in `DATA_RULES.md`.
 
-The test labels of the newest 3 dates are never written into the snapshot files. After `PROTOCOL.md` is frozen,
+The test labels of the newest 3 dates are never written into the snapshot files. For the final test,
 `build_snapshots.py --open-test` writes them to a separate file, `test_labels_<project>.parquet`
 (columns project, date, path, file_id, label, label_clean, label_clean_checked and the two fix-commit lists).

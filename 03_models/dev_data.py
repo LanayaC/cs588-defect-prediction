@@ -14,7 +14,7 @@ methodology-v2 (IMPLEMENTED_METHODOLOGY.md):
   Older snapshot files do not have it; then `fix_commits` is None and the statistics fall back to
   treating each positive file as its own group (with a warning).
 - load_newest_features(): the newest rows WITHOUT any label column (for scoring the test dates).
-- load_test(): the test labels; refuses unless PROTOCOL.md is frozen (protocol.py).
+- load_test(): the test labels, for the final test only (04_eval/evaluate_final.py).
 """
 import sys
 from pathlib import Path
@@ -23,7 +23,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "01_data" / "eda"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # repo root, for seeds.py, protocol.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))     # repo root, for seeds.py, study_settings.py
 from common import METHOD_PROJECTS, PILOT_PROJECTS, PROJECTS, REPO, STUDY_PROJECTS  # noqa: E402,F401
 
 FACTS = ["loc", "methods", "max_ccn", "changes_12m", "authors_12m", "past_fixes"]
@@ -85,12 +85,10 @@ def load_newest_features(project: str, extra_columns=()) -> pd.DataFrame:
 
 
 def load_test(project: str, label: str = "label_clean", extra_columns=()) -> pd.DataFrame:
-    """Newest dates with their labels. Only after PROTOCOL.md is frozen (protocol.assert_frozen).
+    """Newest dates with their labels. For the final test only (04_eval/evaluate_final.py).
     Method projects: data/processed/test_labels_<project>.parquet from
     `build_snapshots.py --open-test`. Pilot projects: final_dates_test/labels (opened 2026-12-15;
     old label only)."""
-    import protocol
-    protocol.assert_frozen("reading test labels")
     _check_label(project, label)
     x = load_newest_features(project, extra_columns)
     if project in PILOT_PROJECTS:

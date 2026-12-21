@@ -14,8 +14,8 @@ import budget
 import evaluate_final
 import harness
 import learners
-import protocol
 import stats
+import study_settings
 from dev_data import FACTS
 from metrics import date_metrics, popt
 
@@ -213,20 +213,14 @@ def test_summarize_reports_differences_against_the_reference():
     assert s.loc["random", "ci_low"] <= s.loc["random", "ci_high"]
 
 
-# ---------------------------------------------------------------- protocol guard
-def test_protocol_settings_and_guard(tmp_path, monkeypatch):
-    f = tmp_path / "PROTOCOL.md"
-    f.write_text("# P\n\nStatus: DRAFT\n\n## Settings\n\n```text\nlabel: label_clean   # primary\n"
-                 "win_rule_recall: TBD\n```\n", encoding="utf-8")
-    monkeypatch.setattr(protocol, "PROTOCOL", f)
-    assert protocol.settings() == {"label": "label_clean", "win_rule_recall": "TBD"}
-    assert not protocol.is_frozen()
-    with pytest.raises(SystemExit):
-        protocol.assert_frozen("test")
-    f.write_text(f.read_text(encoding="utf-8").replace("DRAFT", "FROZEN"), encoding="utf-8")
-    monkeypatch.setattr(protocol, "committed", lambda: False)
-    with pytest.raises(SystemExit, match="uncommitted"):
-        protocol.assert_frozen("test")
+# ---------------------------------------------------------------- settings
+def test_the_final_test_reads_its_settings_and_refuses_an_undecided_one(monkeypatch):
+    s = evaluate_final.settings()
+    assert (s["base_learner"], s["ranking"], s["main_arm"]) == ("small", "eq1", "history")
+    assert (s["win_rule_recall"], s["test_shuffles"], len(s["projects"])) == (0.02, 100, 12)
+    monkeypatch.setitem(study_settings.SETTINGS, "win_rule_recall", "TBD")
+    with pytest.raises(SystemExit, match="win_rule_recall"):
+        evaluate_final.settings()
 
 
 # ---------------------------------------------------------------- arm controls
@@ -354,17 +348,15 @@ def test_a_model_cache_needs_a_shared_pool():
         budget.evaluate_budgets(history_frame(0, "toy"), "history", "logreg", "per_line", [], fit_cache={})
 
 
-def test_the_training_setting_comes_from_the_protocol_and_the_command_line_wins(tmp_path, monkeypatch):
+def test_the_training_setting_comes_from_the_settings_and_the_command_line_wins(tmp_path, monkeypatch):
     import study
-    f = tmp_path / "PROTOCOL.md"
-    f.write_text("Status: DRAFT\n\n## Settings\n\n```text\ntraining: all_projects\n```\n", encoding="utf-8")
-    monkeypatch.setattr(protocol, "PROTOCOL", f)
+    monkeypatch.setitem(study_settings.SETTINGS, "training", "all_projects")
     monkeypatch.setattr(study, "OUT", study.OUT)                    # resolve() may move it; restored afterwards
     args = study.resolve(study.parser("").parse_args(["--out", str(tmp_path)]))
     assert args.training == "all_projects" and study.OUT == tmp_path.resolve()
     args = study.resolve(study.parser("").parse_args(["--out", str(tmp_path), "--training", "per_project"]))
     assert args.training == "per_project"
-    f.write_text("Status: DRAFT\n\n## Settings\n\n```text\ntraining: TBD\n```\n", encoding="utf-8")
+    monkeypatch.setitem(study_settings.SETTINGS, "training", "TBD")
     assert study.resolve(study.parser("").parse_args(["--out", str(tmp_path)])).training == "per_project"
 
 
@@ -429,7 +421,7 @@ def test_the_test_pool_holds_no_test_row_and_ends_before_each_projects_first_tes
 def test_the_groups_base_replaces_the_rules_pick_and_must_be_a_candidate():
     import select_base
     assert select_base.pick_used("logreg/per_line", None, None, False) == ("logreg/per_line", "rule")
-    assert select_base.pick_used("logreg/per_line", "small", "eq1", False) == ("small/eq1", "PROTOCOL.md (group decision)")
+    assert select_base.pick_used("logreg/per_line", "small", "eq1", False) == ("small/eq1", "study_settings.py (group decision)")
     assert select_base.pick_used("logreg/per_line", "small", "eq1", True)[1] == "command line"
     with pytest.raises(SystemExit, match="both"):
         select_base.pick_used("logreg/per_line", "small", None, False)
@@ -449,3 +441,54 @@ def test_the_history_arm_takes_the_fallback_row_only_from_a_phase3_file_for_its_
     f.write_text(json.dumps({"choice": "small/eq1", "beats_every_simple_ranking": True,
                              "best_simple_ranking": "past_fixes"}))
     assert arm_controls.fallback_row(f, "small", "eq1") is None
+
+
+def test_claims_follow_the_test_rules():
+    ok = {"counts": True, "random3": True, "nonllm": True}
+    c = evaluate_final.claims
+    assert c(True, ok, 0.04, True) == {"improves_on_base": True, "gain_is_from_the_llm": True, "helps_in_practice": True}
+    assert c(True, ok, 0.04, False)["helps_in_practice"] is False
+    assert c(True, ok, 0.05, True)["gain_is_from_the_llm"] is False            # fewer than 5%, not 5%
+    assert c(True, {**ok, "nonllm": False}, 0.0, True)["gain_is_from_the_llm"] is False
+    assert not any(c(False, ok, 0.0, True).values())
+
+
+def test_a_repeated_test_run_is_reported_but_not_stopped():
+    started, finished = {"event": "started", "commit": "a"}, {"event": "finished", "commit": "a"}
+    assert evaluate_final.repeat_warning([], "a") is None and evaluate_final.repeat_warning([started], "a") is None
+    assert "another commit" in evaluate_final.repeat_warning([started], "b")
+    assert "already been run" in evaluate_final.repeat_warning([started, finished], "a")
+
+
+def test_the_final_run_reports_past_fixes_and_the_dates_used(tmp_path, monkeypatch):
+    import study
+    frames = {"toy": history_frame(1, "toy"), "toy2": history_frame(2, "toy2")}
+    for df in frames.values():
+        rng = np.random.default_rng(3)
+        for c in arm_controls.RANDOM + arm_controls.ARMS["history"]["nonllm"]:
+            df[c] = rng.random(len(df))
+        for c in arm_controls.ARMS["history"]["llm"]:
+            df[f"r2_{c}"] = df[c].round(2)
+    last = max(frames["toy2"].date)
+    frames["toy2"].loc[frames["toy2"].date == last, "label"] = 0               # a test date with no positive
+    monkeypatch.setattr(study, "OUT", tmp_path)
+    monkeypatch.setattr(evaluate_final, "frame", lambda p, label, arms: (
+        frames[p], sorted(frames[p].date.unique())[:2], sorted(frames[p].date.unique())[2:]))
+    s = {"training": "per_project", "base_learner": "logreg", "ranking": "per_line", "main_arm": "history",
+         "win_rule_recall": 0.02, "test_shuffles": 2, "budgets": [0.1, 1.0], "budget_draws": 2}
+    r = evaluate_final.run(s, "label_clean", list(frames), ["history"], 50, "toy")
+    assert (r["project_dates"], r["project_dates_with_positives"]) == (4, 3)
+    h = r["history"]
+    lo, hi = h["llm_minus_past_fixes_ci"]
+    assert lo <= hi and h["beats_past_fixes"] == (lo > 0)
+    summ = pd.read_csv(tmp_path / "test" / "summary_toy.csv", index_col=0).recall_20
+    assert abs(h["llm_minus_past_fixes"] - (summ["history:llm"] - summ["past_fixes"])) < 0.05
+    assert set(r["claims"]) == {"improves_on_base", "gain_is_from_the_llm", "helps_in_practice"}
+
+
+def test_power_is_lower_when_the_new_method_also_loses_files():
+    import power
+    tmpl = {"p": [[[f"c{i}"] for i in range(12)]], "q": [[[f"d{i}"] for i in range(12)]]}
+    run = lambda loss: power.simulate(tmpl, 0.3, 0.1, 40, 100, np.random.default_rng(0), loss)
+    (p_no, half_no), (p_loss, half_loss) = run(0.0), run(0.1)
+    assert p_loss <= p_no and half_loss > half_no

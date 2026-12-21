@@ -5,7 +5,7 @@ per_line / cbs (baselines.py), on the six facts. Required references: every simp
 Evaluation: rolling over each project's middle dates (trained on every earlier date: of the project, or of
 all the projects of the run with --training all_projects), one tie rule.
 
-Choice rule (the group writes the base into PROTOCOL.md; the rule is not applied automatically):
+Choice rule (the group writes the base into study_settings.py; the rule is not applied automatically):
   1. the candidate with the highest mean recall at 20% of lines over project-dates is "best";
   2. every candidate whose difference to best has a commit-level interval that includes 0 is "as good";
      among those, take the simplest (learner: logreg < small < small_pct < draft; ranking: per_line
@@ -13,7 +13,7 @@ Choice rule (the group writes the base into PROTOCOL.md; the rule is not applied
   3. the choice must beat EVERY simple ranking with the interval of the difference above 0. If it
      does not, the LLM arms keep the choice and add the best simple ranking as a row that the llm row
      must also beat (stated in the output).
-Once PROTOCOL.md names `base_learner` and `ranking` (or --learner/--ranking are given), that pair is the
+Once study_settings.py names `base_learner` and `ranking` (or --learner/--ranking are given), that pair is the
 choice used by every later phase; the rule's own pick is still written (`rule_choice`), and step 3 is
 checked for the pair used. The group chose small/eq1 over the rule's logreg/per_line on 2026-12-19
 (deviations_from_draft.md, V16).
@@ -56,17 +56,17 @@ def choose(metrics, found, fixes, summ, n_boot):
 
 
 def pick_used(rule_pick: str, learner, ranking, from_command_line: bool):
-    """The pair later phases use: the group's (PROTOCOL.md, or the command line) once both halves are set,
+    """The pair later phases use: the group's (study_settings.py, or the command line) once both halves are set,
     else the rule's pick. Returns (pair, where it comes from)."""
     if not (learner or ranking):
         return rule_pick, "rule"
     if not (learner and ranking):
-        raise SystemExit("Set both the learner and the ranking (PROTOCOL.md base_learner and ranking, or "
+        raise SystemExit("Set both the learner and the ranking (study_settings.py base_learner and ranking, or "
                          "--learner and --ranking), or neither")
     pair = f"{learner}/{ranking}"
     if pair not in [m.name for m in candidates()]:
         raise SystemExit(f"{pair} is not a Phase-3 candidate: {', '.join(m.name for m in candidates())}")
-    return pair, "command line" if from_command_line else "PROTOCOL.md (group decision)"
+    return pair, "command line" if from_command_line else "study_settings.py (group decision)"
 
 
 def against_simple(metrics, found, fixes, pick, n_boot):
@@ -80,7 +80,7 @@ def main():
     args = study.parser(__doc__).parse_args()
     cli = (args.learner, args.ranking)                    # before resolve() fills in defaults
     args = study.resolve(args)
-    s = study.protocol_settings()
+    s = study.study_settings.settings()
     learner, ranking = cli[0] or study.given(s, "base_learner"), cli[1] or study.given(s, "ranking")
     out = study.out_dir("phase3")
     methods = candidates() + harness.simple_methods()

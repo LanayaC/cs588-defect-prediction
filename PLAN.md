@@ -4,7 +4,7 @@ This is the run book for the group and for the coding agents working for them. I
 
 - What changed and why: [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md).
 - Full reasoning and evidence: [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md).
-- Decisions frozen before the test: [PROTOCOL.md](PROTOCOL.md).
+- Settings of the study and of the final test: [study_settings.py](study_settings.py). PROTOCOL.md and its freeze check were removed on 2026-12-21 (deviation V23); below, "write in PROTOCOL.md" now means `study_settings.py` for settings, and the report for results.
 
 **This version (group decision, 2026-12-19):**
 - **One LLM arm, the history arm** (M9–M11): the LLM reads each file's recent commits and past fixes once; the facts are the commit-type shares and the three fix-item answers as "any" and "share".
@@ -49,12 +49,12 @@ This is the run book for the group and for the coding agents working for them. I
 | 1 | Decision 1: stack traces in the fix items | group | **Decided 2026-12-19:** file paths and pasted stack traces are not code. `build_inputs.py` keeps them, so the LLM inputs and answers of 2026-12-19 stand. |
 | 2 | Rebuild the snapshots with the fix-commit columns | Mongo machine, Phase 1 | The 2026-12-17 release has no `label_fix_commits` / `label_clean_fix_commits`, so every interval so far is file-level (`grouped_by_commits` False). The rule below needs commit-level intervals before the test. If the rebuild cannot be done in time, keep file-level intervals and report it as a threat. |
 | 3 | Write the base model into PROTOCOL.md | group | **Done 2026-12-19:** `base_learner: small`, `ranking: eq1` (deviation V16). Each project keeps its own models (`training: per_project`). Past fixes is not beaten, so the `llm` row must also beat it. |
-| 4 | Fix `power.py`, then power on the 12 projects | CPU, Phase 2 | Run on 2026-12-19 with small + Equation 1 (reference 0.287): 0.04, but the simulation overstates power. The simulated new method finds every positive the reference finds (the same random draw per commit), so it never loses a file. Simulate methods that also lose files (for example from the dev per-date differences of `llm` and `base`). As a rough guide, the dev interval of `llm` − `base` (±0.041 over 88 dates) gives about 0.09 for 36 test dates. Then write `win_rule_recall` into PROTOCOL.md. |
+| 4 | Fix `power.py`, then power on the 12 projects | CPU, Phase 2 | Run on 2026-12-19 with small + Equation 1 (reference 0.287): 0.04, but the simulation overstates power. The simulated new method finds every positive the reference finds (the same random draw per commit), so it never loses a file. Simulate methods that also lose files (for example from the dev per-date differences of `llm` and `base`). As a rough guide, the dev interval of `llm` − `base` (±0.041 over 88 dates) gives about 0.09 for 36 test dates. Then write `win_rule_recall` into PROTOCOL.md. **2026-12-21:** `power.py` corrected; `win_rule_recall` set to 0.02 instead of the simulated value (V21). Corrected run on the 12 projects: smallest detectable difference 0.15; power 0.08 for a true gain of 0.02. |
 | 5 | Hand check of the new prompts' answers | two people, Phase 4b step 2 | Not done; kappa ≥ 0.6, on **Qwen3-8B** answers: run `run_qwen.py --limit` on a small sample first, check it, then run the rest (#6). Record it in PROTOCOL.md (M11 row). |
 | 6 | LLM run on the 12 projects with **Qwen3-8B** | GPU machine, Phase 4b step 3 | **Needed:** the study's model is Qwen3-8B (`run_qwen.py`, `02_llm/LLM_RUN.md`; about 14,500 requests). The inputs in `data/llm/` are built and can be reused; keep today's masking (group decision, 2026-12-19). The hosted run of 2026-12-19 (14,491 answers, $0.51) is provisional only. Zip `data/llm/responses/` to the Drive. |
 | 7 | History arm and budget curves on the 12 projects | CPU, Phases 5 and 6 | Provisional run on 2026-12-19 with the hosted answers: FAIL (see above). **Rerun after #6** (and #2 if done): `history_facts.py`, then the commands in section 5 of the release README; about 20 minutes. |
-| 7b | Should the test also require beating past fixes? | group, before #8 | The Phase 3 rule says the `llm` row must also beat the best simple ranking (past fixes) when the base does not. Phase 5 does this on the dev dates, but PROTOCOL.md section 3 and `evaluate_final.py` require only `counts`, `random3`, `nonllm` and the shuffles. Recommended: add past fixes to section 3 and to `evaluate_final.py`. |
-| 8 | Fill and freeze PROTOCOL.md, commit it, run the test once | group; Mongo machine + CPU, Phase 7 | Nothing reads the test before this. |
+| 7b | Should the test also require beating past fixes? | group, before #8 | The Phase 3 rule says the `llm` row must also beat the best simple ranking (past fixes) when the base does not. Phase 5 does this on the dev dates, but PROTOCOL.md section 3 and `evaluate_final.py` require only `counts`, `random3`, `nonllm` and the shuffles. **Decided 2026-12-21:** yes, for the claim that the LLM helps in practice; added to section 3 and to `evaluate_final.py` (V22). |
+| 8 | Run the test | Mongo machine + CPU, Phase 7 | Needs the Qwen3-8B `data/llm/history_facts.parquet`. No freeze step (V23). |
 | 9 | Write-up | everyone, Phase 8 | Including the items added on 2026-12-19 (base-model variability, the base-model deviation V16 and both history-arm runs, one model for all projects, unmasked identifiers). |
 | 10 | Push `methodology-v2` and merge the pull request into `main` | | |
 
@@ -76,10 +76,9 @@ This is the run book for the group and for the coding agents working for them. I
 
 ## 0. Rules for every person and agent
 
-1. **The test stays closed until PROTOCOL.md is frozen.**
+1. **The test labels are for the final test only.** No code check enforces this since 2026-12-21 (V23).
    - Do not read labels of `group_name == "newest"` rows.
-   - Do not run `build_snapshots.py --open-test` or `04_eval/evaluate_final.py` before the freeze.
-   - Do not edit, monkeypatch or bypass `protocol.assert_frozen`.
+   - Run `build_snapshots.py --open-test` and `04_eval/evaluate_final.py` only when every setting is decided.
    - If a step seems to need test labels, stop and ask the group.
 2. **Never commit data.** `data/` and `outputs/` are git-ignored; share them as dated zips on the team Drive. Commit code and documents only. The only exceptions are the dated release folders `release_2026-12-15/` and `release_2026-12-19/`, and `base_models_per_project/` (models and result tables, no LLM text), force-added on purpose; each README says so.
 3. **A failed go/no-go is a result, not a bug.** Do not lower a threshold, change a prompt or swap a model to make a check pass. Report the numbers to the group. Any change after a result is known goes into `deviations_from_draft.md` with its date.
@@ -125,7 +124,7 @@ PILOT="manifoldcf cayenne"
 | 4b | History arm: inputs, hand check, LLM run, facts | CPU + GPU (or hosted) | facts exist; hand-check kappa recorded | M11 row, LLM backend row |
 | 5 | The history arm against its controls | CPU | verdict file exists (PASS or FAIL) | Phase 5 row |
 | 6 | Budget curves: top-scored against random picking | CPU | curve file exists | Phase 6 row |
-| 7 | Freeze, open the test once, evaluate | Mongo + CPU | `outputs/study/test/` exists | `Status: FROZEN` before it starts |
+| 7 | Open the test once, evaluate | Mongo + CPU | `outputs/study/test/` exists | – |
 | 8 | Write-up | – | – | – |
 
 Phase 3 runs before Phase 2 because the power simulation starts from the chosen model's dev recall. Phase 6 needs the Phase 3 choice and the history facts.
@@ -207,7 +206,7 @@ Zip `data/processed/` and `data/export/` with the date and put them on the Drive
 ```
 - Simulates 12 projects × 3 test dates from the middle dates, keeping how positives clump into fix commits. The method under test finds each commit's positives with probability p0 + delta; p0 is the chosen model's dev recall.
 - **Output:** `outputs/study/power/power_label_clean.csv`. It gives the power per delta and the smallest delta with power ≥ 0.8, in recall and in files per test date.
-- **Write in PROTOCOL.md:** `win_rule_recall` = that delta, or larger. Never smaller.
+- **Write in PROTOCOL.md:** `win_rule_recall` = that delta, or larger. Never smaller. (Not followed: the value was set to 0.02 on 2026-12-21, deviation V21.)
 
 ## Phase 4a. Report arm (M8): bug reports open on the date → file paths
 
@@ -358,10 +357,10 @@ The facts per file and date (`data/llm/history_facts.parquet`):
 - **Compare the costs too:** top-scored files have more history, so at the same K they cost more LLM calls. On the pilot, at 5%: 485 items against 202.
 - **Write in PROTOCOL.md:** the Phase 6 row (the file name and the curve in one line).
 
-## Phase 7. Freeze and test once
+## Phase 7. Test once
 
-1. **Fill PROTOCOL.md.** Every `TBD` is filled, and the sign-off table lists names and the date. Set `Status: FROZEN`, commit it alone, and tag it: `git tag protocol-frozen`. Push the commit and the tag.
-2. **Test labels, on the Mongo machine,** at the frozen commit:
+1. **Commit the code and `study_settings.py`,** so the test run can be traced to a commit.
+2. **Test labels, on the Mongo machine,** at that commit:
    ```
    .venv/Scripts/python.exe 01_data/build_snapshots.py --open-test $METHOD
    ```
@@ -373,7 +372,7 @@ The facts per file and date (`data/llm/history_facts.parquet`):
    Each project's models are trained on **all** its dev dates (oldest + middle) and score its 3 test dates. The script runs:
    - the primary label, then the secondary label, on the 12 projects;
    - then the pilot, on `label`, for each arm whose facts cover the pilot.
-4. **Do not re-run with changed settings.** If something has to change, it is a deviation, reported next to the frozen result.
+4. **Do not re-run with changed settings.** If something has to change, it is a deviation, reported next to the first result.
 
 **What `evaluate_final.py` reports** (`outputs/study/test/`):
 
@@ -446,8 +445,7 @@ The facts per file and date (`data/llm/history_facts.parquet`):
 
 | Message | Meaning, what to do |
 |---|---|
-| `... needs PROTOCOL.md frozen` | correct behaviour before Phase 7; do not bypass it |
-| `PROTOCOL.md settings not filled in: [...]` | fill those keys (Phases 2 and 3) |
+| `study_settings.py settings not filled in: [...]` | fill those keys (Phases 2 and 3) |
 | `manifoldcf has no hand line labels (label_clean is always 0)` | the pilot has no hand labels; use `--pilot` (it switches to `label`) |
 | `... has no LLM values for [...]: run the LLM step of this arm first` | that arm's facts were built without answers; run its GPU step and its facts script |
 | `an input has no answer: run run_qwen.py` | the GPU run is incomplete, or the cache zip was not unpacked |

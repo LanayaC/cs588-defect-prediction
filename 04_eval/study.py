@@ -5,12 +5,12 @@ Options (all runners):
   --pilot                manifoldcf and cayenne instead, with the old `label` (they have no hand labels)
   --label L              label_clean (default, change M2) or label (the looser draft label)
   --boot N               bootstrap replicates for intervals (default stats.N_BOOT)
-  --learner, --ranking   the base model; default: PROTOCOL.md `base_learner` and `ranking`, else the choice
+  --learner, --ranking   the base model; default: study_settings.py `base_learner` and `ranking`, else the choice
                          in <out>/phase3/choice_<label>.json, else small/per_line
   --training T           per_project: each project's model is trained on its own earlier dates;
                          all_projects: one model, trained on the earlier dev dates of ALL the projects of the run
                          (calendar time), shared by every project evaluated on a date.
-                         Default: PROTOCOL.md `training`, else per_project
+                         Default: study_settings.py `training`, else per_project
   --out DIR              output folder instead of outputs/study/ (also where Phase-3's choice is read from)
 Outputs go to outputs/study/<runner>/ (git-ignored), with the label and project set in the file names.
 """
@@ -24,7 +24,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "03_models"))
 sys.path.insert(0, str(ROOT))
-import protocol  # noqa: E402
+import study_settings  # noqa: E402
 import stats  # noqa: E402
 from dev_data import FACTS, METHOD_PROJECTS, PILOT_PROJECTS, REPO, load_dev  # noqa: E402,F401
 
@@ -46,16 +46,8 @@ def parser(desc: str) -> argparse.ArgumentParser:
 
 
 def given(s: dict, key: str):
-    """A PROTOCOL.md setting, or None while it is missing or TBD."""
+    """A study_settings.py setting, or None while it is missing or TBD."""
     return s.get(key) if s.get(key) not in (None, "", "TBD") else None
-
-
-def protocol_settings() -> dict:
-    """PROTOCOL.md's Settings block, or {} when it is missing or unreadable."""
-    try:
-        return protocol.settings()
-    except SystemExit:
-        return {}
 
 
 def resolve(args):
@@ -68,7 +60,7 @@ def resolve(args):
         args.label = args.label or "label"
     args.projects = args.projects or METHOD_PROJECTS
     args.label = args.label or "label_clean"
-    s = protocol_settings()
+    s = study_settings.settings()
     args.training = getattr(args, "training", None) or given(s, "training") or "per_project"
     if args.training not in TRAINING:
         raise SystemExit(f"training must be one of {TRAINING}, not {args.training!r}")
