@@ -1,3 +1,0 @@
-project,label,oldest_dates,middle_dates,newest_dates,files_per_date_median,files_min,files_max,positives_oldest,positives_middle,positive_rate,buggy_fact_rows_also_clean,buggy_fact_rows
-manifoldcf,label,6,4,3,937.5,632,1026,242,55,0.033700215590604786,51,274
-cayenne,label,8,6,3,1572.0,1499,1783,275,90,0.016283012134189864,106,360

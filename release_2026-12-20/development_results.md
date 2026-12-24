@@ -13,7 +13,7 @@ Qwen's history features did not measurably improve the LightGBM base model, and 
 - **Evaluation:** rolling over the middle dates, each trained on all earlier dates of the same project. There are 88 project-dates with a bug-fix file.
 - **Metric:** recall when reading 20% of the lines of code, averaged over project-dates. All 95% intervals are grouped by fix commits.
 
-All 19 methods in `base_models_per_project/results/` were reproduced on every date, for both labels. `small/eq1` scored 0.286773 on `label_clean` and 0.281245 on `label`.
+All 19 methods in [`release_2026-12-19/base_models/phase3/`](../release_2026-12-19/base_models/phase3/) were reproduced on every date, for both labels. `small/eq1` scored 0.286773 on `label_clean` and 0.281245 on `label`.
 
 ## RQ1: does Qwen help?
 
