@@ -1,4 +1,4 @@
-"""BOUNDARY: which files should the LLM read? Those around the base model's 20% LOC cutoff (additional RQ2 strategy).
+"""BOUNDARY: which files should the LLM read? Those around the base model's 20% LOC cutoff (additional RQ3 strategy).
 
 For each project and middle date (deviations_from_draft.md, V20): rank all production files by the base model's Equation 1 order, find the
 cutoff (stop before the first file that takes the total above 20% of LOC), take floor(K/2) readable files from inside and the rest

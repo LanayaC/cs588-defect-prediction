@@ -1,4 +1,4 @@
-# Boundary strategy (RQ2, deviation V20)
+# Boundary strategy (RQ3, deviation V20)
 
 `boundary.py` lets Qwen read the files nearest the 20% inspection cutoff of the base ranking. It imports `04_eval/budget.py` unchanged, so top and random stay the same. The results are in [development_results.md](../development_results.md), and the full tables are in `../results/`.
 

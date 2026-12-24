@@ -29,7 +29,7 @@ import stats  # noqa: E402
 DELTAS = [0.02, 0.04, 0.06, 0.08, 0.10, 0.12, 0.15, 0.20]
 TEST_DATES = 3
 # Share of positives the base finds and the LLM model loses on the dev dates: 34 of 754 (label_clean, Qwen3-8B;
-# release_2026-12-20/development_results.md, RQ1).
+# release_2026-12-20/development_results.md, RQ2).
 LOSS = 34 / 754
 
 

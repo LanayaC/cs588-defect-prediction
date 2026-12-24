@@ -1,8 +1,12 @@
 # Deviations from the Method v2 draft
 
 Every place where the study, as run, differs from "Method v2 - draft" (team Drive, CS588 folder).
-Each entry: what the draft says, what we do, why, and when it was decided. All choices below were
-made on the oldest and middle dates only, before the freeze; the newest 3 dates (final test) were not read.
+Each entry: what the draft says, what we do, why, and when it was decided.
+
+- **D1–D6 and O1–O2** concern the pilot (the draft method on manifoldcf and cayenne). Its code, results and
+  analyses are on the branch `old-method`; the paths named in those entries refer to that branch.
+- **V1–V25** concern methodology v2, the submitted study. Each entry gives its date; V21–V23 were decided after the
+  development results were known, and V24–V25 after the test had been run.
 
 ## Summary
 | # | Topic | Draft | As run | Decided |
@@ -169,9 +173,9 @@ made on the oldest and middle dates only, before the freeze; the newest 3 dates 
   below no LLM at all. On cayenne all methods are within 1 point of each other.
 
 ## Methodology v2 (decided 2026-12-18 to 2026-12-19, after the pilot test was opened)
-All of the changes below were decided **after** the pilot test (manifoldcf, cayenne) was opened on 2026-12-15 (D6). This is why the test moves to the 12 hand-labelled projects, whose newest dates are still closed. Every choice below was made on development dates only.
+All of the changes below were decided **after** the pilot test (manifoldcf, cayenne) was opened on 2026-12-15 (D6). This is why the test moves to the 12 hand-labelled projects, whose newest dates are still closed. V1–V23 were decided on development dates only, before the test was opened; V24 and V25 were decided after the test had been run.
 
-The full list, with the old and new method and the reason for each, is in `IMPLEMENTED_METHODOLOGY.md`. The evidence is in `analysis_2026-12-16/IMPLEMENTATION_PLAN.md`.
+The full list, with the old and new method and the reason for each, is in `IMPLEMENTED_METHODOLOGY.md`. The evidence is in `analysis_2026-12-16/IMPLEMENTATION_PLAN.md` on the branch `old-method`.
 
 | # | Draft / pilot | Methodology v2 | Change |
 |---|---|---|---|
@@ -181,16 +185,14 @@ The full list, with the old and new method and the reason for each, is in `IMPLE
 | V4 | Baselines: random, placebo | 7 simple rankings on every date | M4 |
 | V5 | Win rule 2 points; C vs A and placebo; 3 rules × 6 comparisons | Win rule from a power simulation; one primary comparison in `PROTOCOL.md`, frozen before the test | M5 |
 | V6 | LightGBM 200 trees, 31 leaves; Equation 1 | Candidates chosen on dev dates (small LightGBM with early stopping, logistic regression, percentiles); score per line, Equation 1 and classify-before-sort compared | M6, M7 |
-| V7 | LLM reads file histories (D2) | Main arm: bug reports open on the date + candidate file paths; history text is a second arm | M8, M9 |
 | V8 | Facts are sums of probabilities (**D4 withdrawn**) | any/share per file; values below 0.001 set to 0; sums as a sensitivity check only | M10 |
-| V9 | Answer before evidence; pilot keys masked | Evidence first (`fix_item` v3, `commit_message` v2, `report_files` v1); keys of all 12 projects masked | M11 |
+| V9 | Answer before evidence; pilot keys masked | Evidence first (`fix_item` v3, `commit_message` v2); keys of all 12 projects masked | M11 |
 | V10 | Re-scoring models + swap rules (**O2 withdrawn**) | One model on all files; LLM facts are extra columns | M12 |
 | V11 | Control model; placebo not retrained (D5) | Counts, random columns, non-LLM version, rounded facts, retrained shuffles | M13 |
 | V12 | Ridge selectors A/B/C, 10% of files (**O1 withdrawn**) | 2026-12-18: paused. **2026-12-19:** budget curves at 5, 10, 20, 50 and 100% of files; the files with the highest base score against random files; one LLM run, answers of unpicked files hidden; no learned picking | M14 |
 | V13 | Hand check after the full run (D3) | Back to the draft's order: hand check before the full run, for the new prompt versions | M11 |
-| V14 | (V7) Main arm: open bug reports | **2026-12-19:** the open-report arm is not run in this study (time), and no result of it is reported; the history arm is the only LLM arm (`main_arm: history`). Its code is kept (`reproduce.py --with-reports`) | M8, M9 |
 | V15 | LLM: Qwen3-8B-AWQ on our GPU (D1) | Unchanged as the study's model. **2026-12-19:** a hosted backend (`02_llm/run_openrouter.py`, Qwen3.5-9B on OpenRouter) exists for machines without a GPU. If the final run uses it, that is a deviation and is reported with its run id. **Decided 2026-12-19:** the study's answers come from Qwen3-8B (the pinned model); the hosted answers are provisional only | – |
-| V16 | Phase 3 rule (M6): among the pairs as good as the best, take the simplest; on the 12 projects that is logistic regression + per line (0.231) | **2026-12-19:** the group chose small LightGBM + Equation 1, the best pair on the dev dates (recall at 20% 0.287, `label_clean`). Why: 10 of the 12 pairs counted as "as good", so the rule came down to "take the simplest"; logistic regression + per line was in that set only because its results vary more from date to date (logistic regression + Equation 1, at 0.236, was not); small/eq1 also has a much higher AP (0.184 against 0.043) and reads about 19 files at 20% of lines instead of about 126. Its lead is not clear (+0.056, interval −0.014 to +0.126, Wilcoxon p 0.10; it is behind on ant-ivy, commons-math and commons-net). Decided on Phase 3 results; the history arm had already been run with the rule's pick (it failed), and that run is reported as well. Neither base beats past fixes (0.314), so the `llm` row must also beat past fixes. `select_base.py` writes both picks (`rule_choice`, `choice`) | M6 |
+| V16 | Phase 3 rule (M6): among the pairs as good as the best, take the simplest; on the 12 projects that is logistic regression + per line (0.231) | **2026-12-19:** the group chose small LightGBM + Equation 1, the best pair on the dev dates (recall at 20% 0.287, `label_clean`). Why: 10 of the 12 pairs counted as "as good", so the rule came down to "take the simplest"; logistic regression + per line was in that set only because its results vary more from date to date (logistic regression + Equation 1, at 0.236, was not); small/eq1 also has a much higher AP (0.184 against 0.043) and reads about 19 files at 20% of lines instead of about 126. Its lead is not clear (+0.056, interval −0.014 to +0.126, Wilcoxon p 0.10; it is behind on ant-ivy, commons-math and commons-net). Decided on Phase 3 results; the history arm had already been run with the rule's pick, on provisional hosted answers (it failed). Neither base beats past fixes (0.314), so the `llm` row must also beat past fixes. `select_base.py` writes both picks (`rule_choice`, `choice`) | M6 |
 | V17 | (V13) Hand check before the full run | **2026-12-20** We ran Qwen3-8B on the full history input set before completing the two-reviewer check. Human validation is pending. We retained the existing prompts and marked this run provisional. | M11 |
 | V18 | Compact JSON output (`disable_any_whitespace` in `llm_config.json`) | **2026-12-20** The run requested compact JSON. The verification report found extra spacing in 14,478 of 14,487 distinct responses. All responses parsed. The effect on answer content is unknown. We retained this run. | – |
 | V19 | Phase 5 rows (M13) | **2026-12-20** After the [evidence audit](release_2026-12-20/README.md) and before downstream evaluation of Qwen3-8B, we planned an exploratory comparison omitting `llm_cause_unclear_any` and `llm_cause_unclear_share`. Of 439 affirmative answers, 33 quoted wording present in the prompt and absent from the input. The primary comparison remains unchanged. | M13 |
@@ -198,3 +200,7 @@ The full list, with the old and new method and the reason for each, is in `IMPLE
 | V21 | (V5) Win rule from the power simulation: the smallest difference with power ≥ 0.8, never smaller | **2026-12-21** The win rule is set to 0.02 (2 percentage points of recall, the draft's value), not derived from the simulation. Set after the development results were known and before the test was opened. A win still needs the lower end of the 95% interval above 0. `power.py` was also corrected: the simulated new method now loses files as well as gaining them (the 2026-12-19 version overstated power). | M5 |
 | V22 | Test rules in PROTOCOL.md section 3 (M5, M13) | **2026-12-21** Set after the development results and before the test was opened: claiming that the LLM helps in practice also needs `llm` to beat past fixes; 100 test shuffles instead of 20 (with 20, one shuffle reaching `llm` already fails the 5% rule); the wording of each outcome; the test runs despite the Phase 5 FAIL, once, with every start logged; a kappa below 0.6 is reported as a limitation and the LLM answers are kept; the boundary strategy (V20) and the comparison without `cause_unclear` (V19) stay development-only. | M5, M13 |
 | V23 | PROTOCOL.md, frozen and committed before the test; the test code refuses to run until then (V5, M5) | **2026-12-21** Removed, before the test was opened: PROTOCOL.md, `protocol.py` and the freeze check. The settings moved unchanged to `study_settings.py`. The test was therefore not frozen in advance. The rules in V22 still say how the result is read, but a repeated run is now logged and warned about, not refused. | M5 |
+| V24 | Two research questions: does the LLM's reading of file history help, and which files should it read under a budget | **2026-12-24** Restated as three: RQ1, can LightGBM beat simple rules? RQ2, does reading file history help? RQ3, how many files should Qwen read? Restated after the test had been run. No analysis, setting or win rule changed: RQ1 is the comparison with the 7 simple rankings that every result table already holds (M4), and RQ2 and RQ3 are the former two questions. | M4, M13, M14 |
+| V25 | (V1) The pilot is reported separately in the test | **2026-12-24** The pilot (manifoldcf, cayenne) is not reported with the test: `evaluate_final.py` covers the 12 method projects only. The pilot method, its test (opened early, D6) and its analyses are kept on the branch `old-method`. Decided after the test had been run. | M1 |
+
+V7 and V14 are not listed: they introduced a second LLM arm and withdrew it before it was run. The study's only LLM arm reads file history, as in the draft.

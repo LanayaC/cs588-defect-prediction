@@ -100,7 +100,7 @@ Every label window ends exactly on the next date; the script checks this.
 - **The budget cap binds in manifoldcf.** By the end, few files have recent commits: 92 and 57
   on the last two test dates, out of more than 1,000. So **K = 10% is capped on 2 of the 3
   manifoldcf test dates** (and on 1 middle date). On those dates, Methods A and B read *every*
-  file with recent commits, which makes them **identical**. RQ1 (B vs A) is then decided only by
+  file with recent commits, which makes them **identical**. The draft's B-against-A comparison is then decided only by
   cayenne and one manifoldcf date. Meanwhile "fixes only" (quiet) files grow to 180–210 per
   date, which only Method C can reach.
 - **Histories are short.** Eligible files have a median of 1 past fix and 2 recent commits.

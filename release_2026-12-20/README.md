@@ -2,7 +2,7 @@
 
 20 December 2026 · 12 projects · Provisional
 
-We ran the history prompts on the full input set before the two-reviewer agreement check. This departs from V13 and is recorded as V17 in `deviations_from_draft.md`. Human validation is pending, so every result here is provisional. The open-report arm (M8) was excluded. At this checkpoint we had not evaluated the new features against development outcomes or opened final test labels.
+We ran the history prompts on the full input set before the two-reviewer agreement check. This departs from V13 and is recorded as V17 in `deviations_from_draft.md`. Human validation is pending, so every result here is provisional. At this checkpoint we had not evaluated the new features against development outcomes or opened final test labels.
 
 ## Inference
 

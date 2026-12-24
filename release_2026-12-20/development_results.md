@@ -15,7 +15,9 @@ Qwen's history features did not measurably improve the LightGBM base model, and 
 
 All 19 methods in [`release_2026-12-19/base_models/phase3/`](../release_2026-12-19/base_models/phase3/) were reproduced on every date, for both labels. `small/eq1` scored 0.286773 on `label_clean` and 0.281245 on `label`.
 
-## RQ1: does Qwen help?
+RQ1 (can LightGBM beat simple rules?) uses no LLM; its development table is in [release_2026-12-19](../release_2026-12-19/README.md), section 2.
+
+## RQ2: does reading file history help?
 
 **Verdict: FAIL on both labels.**
 
@@ -35,7 +37,7 @@ All 19 methods in [`release_2026-12-19/base_models/phase3/`](../release_2026-12-
 - **`label` (sensitivity):** `llm` 0.2656 against `base` 0.2812, −0.016 (−0.058, +0.026). 57.5% of the shuffles reach `llm`.
 - **Without the two `cause_unclear` features (V19):** 0.2833. That is −0.0015 (−0.007, +0.005) against `llm` and −0.0034 (−0.040, +0.035) against `base`.
 
-## RQ2: which files should Qwen read?
+## RQ3: how many files should Qwen read?
 
 Three strategies pick the same number of files, K:
 
@@ -65,7 +67,7 @@ For `label` (sensitivity; `base` 0.2812):
 
 No interval between strategies excludes zero, on either label.
 
-The full RQ2 tables are in `results/`, and the boundary script is in [boundary/](boundary/README.md).
+The full RQ3 tables are in `results/` (`rq3_*.csv`), and the boundary script is in [boundary/](boundary/README.md).
 
 **Why 5% is the main boundary comparison.** Reading 20% of the lines covers a median of about 13 files. At the 5% budget K has a median of 16 files, so boundary has to choose. At 10%, 20% and 50%, half of K already covers every inspected file on 69%, 92% and 100% of the dates, and boundary and top share 92% to 96% of their files.
 
@@ -83,7 +85,7 @@ At 5% (`label_clean`):
 
 ## What these results do not show
 
-- They do not prove that Qwen has no effect. The RQ1 interval still allows a gain or loss of about 0.04.
+- They do not prove that Qwen has no effect. The RQ2 interval still allows a gain or loss of about 0.04.
 - They do not show that the three strategies are equally good.
 - They do not show that past fixes beats the model.
 - They say nothing about whether Qwen's answers are correct. That needs the two reviewers.
