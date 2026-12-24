@@ -1,7 +1,7 @@
 """Base-model candidates (change M6). Every learner: fit(train_df, cols) -> self; predict(df) -> scores.
 
   draft       the draft model, unchanged: LightGBM, 200 trees, 31 leaves, at least 20 files per
-              leaf (base_model.PARAMS). Kept as the reported draft model.
+              leaf (the draft's 03_models/base_model.py, on branch old-method). Kept as the reported draft model.
   small       LightGBM, 4 leaves, at least 50 files per leaf, L2 penalty 10, learning rate 0.05; the
               number of trees is chosen by early stopping on the LAST training date (max 300,
               patience 20, binary log loss), then the model is refit on all training dates with
@@ -26,7 +26,7 @@ from dev_data import FACTS
 
 DRAFT_PARAMS = dict(objective="binary", learning_rate=0.05, num_leaves=31, min_data_in_leaf=20,
                     seed=seeds.LIGHTGBM, deterministic=True, force_row_wise=True, num_threads=1, verbose=-1)
-DRAFT_ROUNDS = 200          # = base_model.PARAMS n_estimators
+DRAFT_ROUNDS = 200          # the draft's number of trees
 SMALL_PARAMS = dict(objective="binary", learning_rate=0.05, num_leaves=4, min_data_in_leaf=50, lambda_l2=10.0,
                     seed=seeds.LIGHTGBM, deterministic=True, force_row_wise=True, num_threads=1, verbose=-1)
 SMALL_MAX_ROUNDS, SMALL_PATIENCE, SMALL_FALLBACK, SMALL_MIN_ROUNDS = 300, 20, 100, 10

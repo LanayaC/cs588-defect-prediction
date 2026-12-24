@@ -27,11 +27,10 @@ fewer than 5% of the shuffles may reach it; to say it helps in practice, it must
 The test is meant to run once: every start is logged in run_log.csv, and a repeated run prints a warning.
 Breakdowns: per date, per project, pooled (all positives together), with and without dates where one fix
 commit makes more than half of the positives, and for the primary and the secondary label.
-The pilot (manifoldcf, cayenne; test opened 2026-12-15) is reported separately on the old label.
 
 Outputs (outputs/study/test/): per_date_<label>.csv, summary_<label>.csv, per_project_<label>.csv,
 summary_<label>_no_dominant.csv, primary_<label>.json, attribution_<label>_<arm>.csv,
-budget_curve_<label>_<arm>.csv and budget_summary_<label>_<arm>.csv, pilot_* files.
+budget_curve_<label>_<arm>.csv and budget_summary_<label>_<arm>.csv.
 Usage: .venv/Scripts/python.exe 04_eval/evaluate_final.py [--boot N]
 """
 import json
@@ -50,7 +49,7 @@ import study
 import study_settings
 from arm_controls import ARMS, attach, methods as arm_methods, shuffle_history, shuffle_reports
 from baselines import SIMPLE
-from dev_data import FACTS, METHOD_PROJECTS, PILOT_PROJECTS, REPO, load_dev, load_test
+from dev_data import FACTS, METHOD_PROJECTS, REPO, load_dev, load_test
 
 LLM_DATA = REPO / "data" / "llm"
 PAST_FIXES = "past_fixes"          # the simple ranking the llm row must beat (deviations_from_draft.md V22)
@@ -287,14 +286,7 @@ def main():
     labels = [s["label"]] + [x for x in [s.get("secondary_label", "label")] if x and x != s["label"]]
     for label in labels:
         run(s, label, s["projects"], arms, boot, label)
-    print("\nPilot (test opened 2026-12-15; old label only):")
-    run(s, "label", PILOT_PROJECTS, [a for a in arms if pilot_has(a)], boot, "pilot_label")
     log_run("finished")
-
-
-def pilot_has(arm):
-    f = pd.read_parquet(LLM_DATA / ARMS[arm]["file"], columns=["project"])
-    return set(PILOT_PROJECTS) <= set(f.project)
 
 
 if __name__ == "__main__":

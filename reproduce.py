@@ -4,7 +4,7 @@
   python reproduce.py --from-dump       start from the SmartSHARK dump (MongoDB 4.4; hours, ~65 GB)
   python reproduce.py --list            list the stages
   python reproduce.py --only tests      one stage
-  python reproduce.py --from base-model --to keyword-facts
+  python reproduce.py --from llm-inputs --to keyword-facts
   python reproduce.py --with-reports    also the open-report arm (M8; not run in this study)
 
 Run it with the project interpreter (.venv/Scripts/python.exe on Windows, .venv/bin/python
@@ -72,16 +72,6 @@ def download_tokenizer():
     print(f"tokenizer files of {cfg['model']}@{cfg['revision'][:12]} present and verified")
 
 
-def c2_sample_unchanged():
-    """06_manual_inputs.py rewrites the frozen C2 sample; it must come out identical."""
-    f = REPO / "hand_labels" / "c2_sample_ids.csv"
-    committed = subprocess.run(["git", "show", f"HEAD:{f.relative_to(REPO).as_posix()}"], cwd=REPO,
-                               capture_output=True, check=True).stdout
-    if f.read_bytes().replace(b"\r\n", b"\n") != committed.replace(b"\r\n", b"\n"):
-        raise SystemExit("hand_labels/c2_sample_ids.csv changed when rebuilt (seed or data differ)")
-    print("C2 sample rebuilt identical to the committed one")
-
-
 # name -> (description, steps); a step is a command (list) or a Python function
 DUMP_STAGES = {
     "dump": ("restore SmartSHARK 2.2 small into MongoDB 4.4 (data/raw/*.agz, see 01_data/README.md)",
@@ -97,12 +87,7 @@ STAGES = {
     "data": ("data files match 01_data/data_checksums.sha256", [py("01_data/checksums.py", "--check")]),
     "tokenizer": ("pinned Qwen3 tokenizer and chat template in data/tokenizer/", [download_tokenizer]),
     "tests": ("all unit tests", [[PY, "-m", "pytest", "-q", *TESTS]]),
-    "eda": ("text EDA, C2 sample (must be unchanged), snapshot check",
-            [py("01_data/eda/05_text_eda.py"), py("01_data/eda/06_manual_inputs.py"), c2_sample_unchanged,
-             py("01_data/eda/07_check_snapshots.py")]),
-    "base-model": ("LightGBM base model, trained on the oldest dates", [py("03_models/base_model.py")]),
-    "eval-base": ("base model on the middle dates: recall@20% LOC and AP", [py("04_eval/evaluate_base.py")]),
-    # ---- methodology-v2 (IMPLEMENTED_METHODOLOGY.md, PLAN.md): the 12 method projects, label_clean
+    "eda": ("text EDA and snapshot check", [py("01_data/eda/05_text_eda.py"), py("01_data/eda/07_check_snapshots.py")]),
     "project-checks": ("Phase 1: per-project checks of the 12 method projects (dev dates)",
                        [py("01_data/checks/project_checks.py")]),
     "select-base": ("Phase 3: base model and ranking on the dev dates (M4, M6, M7)", [py("04_eval/select_base.py")]),

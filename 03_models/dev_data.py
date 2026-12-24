@@ -85,16 +85,11 @@ def load_newest_features(project: str, extra_columns=()) -> pd.DataFrame:
 
 
 def load_test(project: str, label: str = "label_clean", extra_columns=()) -> pd.DataFrame:
-    """Newest dates with their labels. For the final test only (04_eval/evaluate_final.py).
-    Method projects: data/processed/test_labels_<project>.parquet from
-    `build_snapshots.py --open-test`. Pilot projects: final_dates_test/labels (opened 2026-12-15;
-    old label only)."""
+    """Newest dates with their labels. For the final test only (04_eval/evaluate_final.py):
+    data/processed/test_labels_<project>.parquet from `build_snapshots.py --open-test`."""
     _check_label(project, label)
     x = load_newest_features(project, extra_columns)
-    if project in PILOT_PROJECTS:
-        f = REPO / "final_dates_test" / "labels" / f"final_labels_{project}.parquet"
-    else:
-        f = PROCESSED / f"test_labels_{project}.parquet"
+    f = PROCESSED / f"test_labels_{project}.parquet"
     if not f.exists():
         raise FileNotFoundError(f"{f} missing: build it with `01_data/build_snapshots.py --open-test {project}`")
     lab = pd.read_parquet(f)

@@ -1,8 +1,0 @@
-['project', 'issue_id', 'external_id', 'issue_type', 'issue_type_verified', 'title', 'desc', 'created_at']
-- AlfrescoAuthorityConnector.java  <- a9c79fbc7d 2017-12-03 'CONNECTORS-1473: Tentative fix for alfresco authority user t' issues ['CONNECTORS-1473']
-- ConfluenceRepositoryConnector.java  <- 75d579b9ee 2017-11-21 'Second fix for CONNECTORS-1472.' issues ['CONNECTORS-1472']
-- FileOutputConnector.java  <- c393458073 2017-11-03 'Fix for CONNECTORS-1471.  Committed on behalf of David Hotch' issues ['CONNECTORS-1471']
-- ConfluenceClient.java  <- 335112ff60 2017-10-11 'Tentative fix for CONNECTORS-1465.' issues ['CONNECTORS-1465']
-- MeridioWrapper.java  <- 335112ff60 2017-10-11 'Tentative fix for CONNECTORS-1465.' issues ['CONNECTORS-1465']
-- SharePointAuthority.java  <- 335112ff60 2017-10-11 'Tentative fix for CONNECTORS-1465.' issues ['CONNECTORS-1465']
-positives with a matching fix commit (no rename needed): 18 of 18

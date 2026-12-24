@@ -18,11 +18,10 @@ def text(rel):
 def test_eda_seeds_equal_the_recorded_ones():
     assert set(re.findall(r"default_rng\((\d+)\)", text("01_data/eda/03_snapshot_eda.py"))) == {str(seeds.EDA_RANDOM)}
     assert re.findall(r"random_state=(\d+)", text("01_data/eda/04_lineage_check.py")) == [str(seeds.LINEAGE_SAMPLE)]
-    assert re.findall(r"^SEED = (\d+)", text("01_data/eda/06_manual_inputs.py"), re.M) == [str(seeds.C2_SAMPLE)]
 
 
 def test_our_scripts_take_their_seeds_from_seeds_py():
-    for rel in ["03_models/base_model.py", "04_eval/evaluate_base.py", "02_llm/keyword_counts.py"]:
+    for rel in ["03_models/learners.py", "04_eval/harness.py", "04_eval/budget.py", "02_llm/keyword_counts.py"]:
         src = text(rel)
         assert "import seeds" in src and not re.search(r"(random_state=|default_rng\()\d", src), rel
     cfg = json.loads(text("02_llm/llm_config.json"))

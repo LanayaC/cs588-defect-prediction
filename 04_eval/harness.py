@@ -4,8 +4,8 @@ A method is a learner + its input columns + a ranking (baselines.MODEL_RANKINGS)
 ranking with no model (baselines.SIMPLE). For each evaluation date d of a project:
   rolling   the learner is trained on every date before d (dev dates only; every earlier date's
             6-month label window ends by d, so nothing from after d is used)
-  fixed     trained on the oldest dates only (the draft's split; reproduces evaluate_base.py with
-            the draft learner, eq1 and tie_rule="size")
+  fixed     trained on the oldest dates only (the draft's split; with the draft learner, eq1 and
+            tie_rule="size" it reproduces the draft's evaluate_base.py, on branch old-method)
 A (learner, columns) pair is fitted once per date and shared by its rankings. With train_df (one model for
 all projects, study.training_rows), the same rules apply to the pooled rows of every project.
 

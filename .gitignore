@@ -15,8 +15,7 @@
 data/
 outputs/
 
-# Exception: the 20-file hand labels are small and belong in the repo
-!hand_labels/*.csv
+# The dated release folders (release_*/) are force-added on purpose; see their READMEs.
 
 # ---- Model files ----
 *.pkl
@@ -33,7 +32,7 @@ __pycache__/
 venv/
 .env
 
-# ---- hand-labelled-data branch: local-only outputs ----
+# ---- Local-only outputs of the data build and its checks ----
 release_hand_labelled/
 01_data/checks/rules_test_harness/
 01_data/checks/output/**/*.log
