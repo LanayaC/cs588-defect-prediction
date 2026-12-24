@@ -140,18 +140,6 @@ def test_draft_layout_answers_still_parse():
     assert row["workaround_p_yes"] == pytest.approx(math.exp(-2.0) / (math.exp(-2.0) + math.exp(-0.1)))
 
 
-def test_report_answer_per_file():
-    base = llm.load_prompt("report_files")["schema"]
-    schema = llm.report_schema(base, 2)
-    toks = ['{"', 'clues', '":"', 'NPE in Foo', '","', 'code_bug', '":"', 'yes', '","', 'F01', '":"', 'no',
-            '","', 'F02', '":"', 'yes', '"}']
-    resp, decode = response(toks, {7: [("yes", -0.1), ("no", -2.4)], 11: [("no", -0.3), ("yes", -1.4)]})
-    row = llm.parse_response(resp, schema, decode)
-    assert row["json_ok"] and row["clues"] == "NPE in Foo" and row["F02"] == "yes"
-    assert row["code_bug_p_yes"] == pytest.approx(math.exp(-0.1) / (math.exp(-0.1) + math.exp(-2.4)))
-    assert row["F01_p_yes"] == pytest.approx(math.exp(-1.4) / (math.exp(-1.4) + math.exp(-0.3)))
-
-
 def test_config_pins_greedy_non_thinking_generation():
     cfg = llm.load_config()
     assert cfg["sampling"]["temperature"] == 0.0 and cfg["chat_template"]["enable_thinking"] is False

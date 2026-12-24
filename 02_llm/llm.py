@@ -29,8 +29,7 @@ PROMPTS = HERE / "prompts"
 TOKENIZER_DIR = REPO / "data" / "tokenizer"
 LLM_DATA = REPO / "data" / "llm"
 RESPONSES = LLM_DATA / "responses"
-KIND_PROMPT = {"fix": "fix_item", "commit": "commit_message", "report": "report_files"}
-REPORT_FIELDS = ("clues", "code_bug")          # then F01 ... Fn (one per candidate file)
+KIND_PROMPT = {"fix": "fix_item", "commit": "commit_message"}
 
 
 def sha256(data) -> str:
@@ -119,27 +118,14 @@ def render(template: str, cfg: dict, system: str, user: str) -> str:
 
 
 # ---------------------------------------------------------------- requests and cache
-def report_schema(base: dict, n: int) -> dict:
-    """The report_files schema for a report with n candidate files: clues, code_bug, F01..Fn
-    (methodology-v2, change M8). The stored schema has F01..F20; fields past n are dropped."""
-    keep = list(REPORT_FIELDS) + [f"F{i:02d}" for i in range(1, n + 1)]
-    missing = [k for k in keep if k not in base["properties"]]
-    if missing:
-        raise ValueError(f"report schema has no field {missing[0]} (at most 20 candidates)")
-    return {**base, "properties": {k: base["properties"][k] for k in keep}, "required": keep}
-
-
-def make_request(cfg: dict, prompt: dict, template: str, text: str, schema: dict | None = None,
-                 sampling: dict | None = None) -> dict:
-    """Everything that defines one generation. Its sha256 (request_key) keys the cache.
-    schema / sampling: per-request overrides (the report arm: schema with n files, max_tokens 400);
-    without them the request is the same as before methodology-v2, so saved responses stay valid."""
+def make_request(cfg: dict, prompt: dict, template: str, text: str) -> dict:
+    """Everything that defines one generation. Its sha256 (request_key) keys the cache."""
     return {
         "model": cfg["model"], "revision": cfg["revision"],
         "tokenizer_sha256": cfg["files_sha256"]["tokenizer.json"],
         "vllm_version": cfg["vllm_version"], "engine": cfg["engine"], "env": cfg["env"],
-        "sampling": {**cfg["sampling"], **(sampling or {})},
-        "structured_outputs": {**cfg["structured_outputs"], "json": schema or prompt["schema"]},
+        "sampling": dict(cfg["sampling"]),
+        "structured_outputs": {**cfg["structured_outputs"], "json": prompt["schema"]},
         "prompt_id": prompt["id"], "prompt_version": prompt["version"], "prompt_sha256": prompt["sha256"],
         "prompt_text": render(template, cfg, prompt["system"], text),
     }
@@ -183,7 +169,7 @@ def value_position(text: str, field: str, values) -> tuple:
     """(char index where the field's value starts, the value) for the top-level answer.
     The draft schemas put answers before the evidence object, so the first occurrence of the field
     whose value is an allowed value is the answer. The methodology-v2 schemas put the evidence first
-    under other names (<field>_quote, clues), which this pattern does not match."""
+    under another name (<field>_quote), which this pattern does not match."""
     for m in re.finditer(rf'"{re.escape(field)}"\s*:\s*"', text):
         for v in values:
             if text.startswith(v + '"', m.end()):
@@ -259,8 +245,6 @@ def parse_response(resp: dict, schema: dict, decode) -> dict:
             if values == ["yes", "no"] and v == "no":
                 continue                                  # p(no) = 1 - p(yes)
             row[f"{field}_p_{v}"] = r["probs"][v] if r["probs"] else None
-        # draft: evidence.<field>; methodology-v2: <field>_quote (history) or one `clues` (reports)
+        # draft prompts: evidence.<field>; current prompts: <field>_quote
         row[f"{field}_evidence"] = ev.get(field) if field in ev else obj.get(f"{field}_quote")
-    if "clues" in obj:
-        row["clues"] = obj.get("clues")
     return row

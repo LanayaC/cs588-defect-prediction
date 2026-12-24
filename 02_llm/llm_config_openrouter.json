@@ -13,7 +13,6 @@
     "logprobs": true,
     "top_logprobs": 20
   },
-  "report_max_tokens": 400,
   "strict_schema": true,
   "workers": 16,
   "retries": 4,

@@ -6,7 +6,7 @@ something to read (the 100% budget); a smaller budget is simulated by hiding the
 were not picked and scoring again.
 
 On each evaluation date, for a budget b:
-  readable  files with at least one history item (n_commit_items + n_fix_items > 0; reports arm: n_reports > 0)
+  readable  files with at least one history item (n_commit_items + n_fix_items > 0)
   K         max(1, floor(b x production files on the date)), capped at the number of readable files
   top       the K readable files with the highest BASE-model score (the raw score, not the size-adjusted
             ranking); ties: smaller file first, then path
@@ -19,7 +19,7 @@ A file with nothing to read has LLM facts that are known to be 0 without any LLM
 `llm` model at every budget. Hence the 100% budget IS the `llm` row of Phase 5, and a budget changes only
 whose LLM answers are used. Ranking and tie rule as everywhere else (harness.py).
 
-Reported per budget (outputs/study/budget_<arm>/ on dev dates; outputs/study/test/ in the final test):
+Reported per budget (outputs/study/budget_history/ on dev dates; outputs/study/test/ in the final test):
   recall at 20% of lines (and the other date metrics) of top and random, with base, counts and llm as references;
   top minus random with a commit-level 95% interval (file-level when the snapshots lack the fix-commit
   columns), Wilcoxon and Cliff's delta;
@@ -28,7 +28,7 @@ Reported per budget (outputs/study/budget_<arm>/ on dev dates; outputs/study/tes
   of the picked files: the calls a team would pay for, before deduplication).
 These comparisons are secondary (study_settings.py): the primary comparison is the 100% budget (`llm`) against base.
 
-Usage: .venv/Scripts/python.exe 04_eval/budget.py [--arm history] [--draws 20] [--budgets 0.05 0.1 0.2 0.5 1]
+Usage: .venv/Scripts/python.exe 04_eval/budget.py [--draws 20] [--budgets 0.05 0.1 0.2 0.5 1]
        [--pilot] [--label ...] [--projects ...] [--learner ...] [--ranking ...] [--boot N]
        [--training per_project|all_projects] [--out DIR]
 """
@@ -201,19 +201,19 @@ def curve(metrics: pd.DataFrame, found: dict, fixes: dict, draw_rows: pd.DataFra
 
 def main():
     ap = study.parser(__doc__)
-    ap.add_argument("--arm", default="history", choices=list(ARMS))
     ap.add_argument("--draws", type=int, default=N_DRAWS)
     ap.add_argument("--budgets", type=float, nargs="+", default=list(BUDGETS))
     args = study.resolve(ap.parse_args())
-    out = study.out_dir(f"budget_{args.arm}")
-    print(f"Budgets {args.budgets} on arm {args.arm}; learner {args.learner}, ranking {args.ranking}; "
+    arm = "history"
+    out = study.out_dir(f"budget_{arm}")
+    print(f"Budgets {args.budgets} on arm {arm}; learner {args.learner}, ranking {args.ranking}; "
           f"training {args.training}; label {args.label}; projects {', '.join(args.projects)}; "
           f"random picking {args.draws} draws per date", flush=True)
-    frames = {p: attach(study.load(p, args.label), args.arm) for p in args.projects}
+    frames = {p: attach(study.load(p, args.label), arm) for p in args.projects}
     train = study.training_rows(frames, args.training)
     runs, draws = [], []
     for p, df in frames.items():
-        m, f, x, dr = evaluate_budgets(df, args.arm, args.learner, args.ranking, study.middle_dates(df),
+        m, f, x, dr = evaluate_budgets(df, arm, args.learner, args.ranking, study.middle_dates(df),
                                        budgets=args.budgets, draws=args.draws, **train)
         runs.append((m, f, x))
         draws.append(dr)

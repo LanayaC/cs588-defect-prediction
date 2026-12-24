@@ -32,12 +32,5 @@
         "note": "first version"
       }
     ]
-  },
-  "report_files": {
-    "version": "v1",
-    "sha256": "7315f026009a6a64a465257d4a504cdccd094afce443c8ffc06c8432bf73abc6",
-    "date": "2026-12-19",
-    "note": "methodology-v2 (M8): open bug report -> candidate file paths; clues before answers; the schema is cut to F01..Fn per report (llm.report_schema)",
-    "history": []
   }
 }

@@ -10,8 +10,8 @@ How it matches run_qwen.py:
   - every request is keyed by the sha256 of everything that defines it (backend, model, provider,
     sampling, schema, prompt id/version/hash, messages) and saved in the same response cache
     (data/llm/responses/); the keys differ from the vLLM ones, so the two never mix;
-  - answers.parquet (or report_answers.parquet) has the same columns, so history_facts.py and
-    report_facts.py run unchanged. Probabilities come from the top-20 logprobs at the answer token
+  - answers.parquet has the same columns, so history_facts.py runs unchanged. Probabilities come
+    from the top-20 logprobs at the answer token
     (llm.value_probs; the token is found by byte offsets, as the API returns no token ids).
 Extra columns: backend, model, provider, evidence_first (each quote field written before its answer).
 
@@ -19,8 +19,8 @@ The API key is read from the environment variable named in the config (OPENROUTE
 never written to the cache, the manifest or any output.
 
 Usage:
-  .venv/Scripts/python.exe 02_llm/run_openrouter.py [--arm reports] --dry-run   requests, saved, missing, cost estimate
-  .venv/Scripts/python.exe 02_llm/run_openrouter.py [--arm reports] [--limit N]  call the API for missing ones, then parse
+  .venv/Scripts/python.exe 02_llm/run_openrouter.py --dry-run     requests, saved, missing, cost estimate
+  .venv/Scripts/python.exe 02_llm/run_openrouter.py [--limit N]   call the API for missing ones, then parse
 Exit code 2: responses still missing (API errors); rerun to retry only those.
 """
 import concurrent.futures as cf
@@ -35,7 +35,7 @@ import urllib.request
 import pandas as pd
 
 import llm
-from run_qwen import ARMS
+from run_qwen import FILES
 
 CONFIG = llm.HERE / "llm_config_openrouter.json"
 
@@ -44,15 +44,15 @@ def load_config() -> dict:
     return json.loads(llm.read_text(CONFIG))
 
 
-def make_request(cfg: dict, prompt: dict, text: str, schema=None, max_tokens=None) -> dict:
+def make_request(cfg: dict, prompt: dict, text: str) -> dict:
     """Everything that defines one hosted generation; its sha256 keys the cache."""
     return {
         "backend": cfg["backend"], "model": cfg["model"], "provider": cfg["provider"],
         "reasoning": cfg["reasoning"],
-        "sampling": {**cfg["sampling"], **({"max_tokens": max_tokens} if max_tokens else {})},
+        "sampling": dict(cfg["sampling"]),
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": prompt["id"], "strict": cfg["strict_schema"],
-                                            "schema": schema or prompt["schema"]}},
+                                            "schema": prompt["schema"]}},
         "prompt_id": prompt["id"], "prompt_version": prompt["version"], "prompt_sha256": prompt["sha256"],
         "messages": [{"role": "system", "content": prompt["system"]}, {"role": "user", "content": text}],
     }
@@ -61,11 +61,9 @@ def make_request(cfg: dict, prompt: dict, text: str, schema=None, max_tokens=Non
 def build_requests(cfg: dict, inputs: pd.DataFrame):
     prompts = {k: llm.load_prompt(p) for k, p in llm.KIND_PROMPT.items()}
     rows, reqs = [], {}
-    n_cand = inputs.n_candidates if "n_candidates" in inputs else [None] * len(inputs)
-    for iid, kind, text, n in zip(inputs.input_id, inputs.kind, inputs.text, n_cand):
+    for iid, kind, text in zip(inputs.input_id, inputs.kind, inputs.text):
         p = prompts[kind]
-        schema, mt = (llm.report_schema(p["schema"], int(n)), cfg["report_max_tokens"]) if kind == "report" else (None, None)
-        req = make_request(cfg, p, text, schema, mt)
+        req = make_request(cfg, p, text)
         key = llm.request_key(req)
         reqs[key] = req
         rows.append(dict(input_id=iid, kind=kind, key=key, prompt_id=p["id"], prompt_version=p["version"],
@@ -127,11 +125,9 @@ def generate_missing(cfg: dict, todo: pd.DataFrame, reqs: dict, run_id: str, api
 
 
 def evidence_first(text: str, schema: dict) -> bool | None:
-    """True if every <field>_quote (or clues) is written before its answer field."""
+    """True if every <field>_quote is written before its answer field."""
     fields = list(llm.enum_fields(schema))
     pairs = [(f"{f}_quote", f) for f in fields if f"{f}_quote" in schema["properties"]]
-    if "clues" in schema["properties"]:
-        pairs += [("clues", f) for f in fields]
     if not pairs:
         return None
     pos = lambda k: text.find(f'"{k}"')  # noqa: E731
@@ -157,8 +153,7 @@ def collect(rows: pd.DataFrame, inputs: pd.DataFrame) -> pd.DataFrame:
 
 
 def main(argv):
-    arm = argv[argv.index("--arm") + 1] if "--arm" in argv else "history"
-    f_inputs, f_requests, f_answers = ARMS[arm]
+    f_inputs, f_requests, f_answers = FILES
     cfg = load_config()
     inputs = pd.read_parquet(llm.LLM_DATA / f_inputs)
     rows, reqs = build_requests(cfg, inputs)

@@ -367,8 +367,8 @@ def test_each_shuffle_retrains_one_model_for_all_projects_on_the_shuffled_rows(m
     llm = next(m for m in arm_controls.methods("history", "logreg", "per_line") if m.name == "llm")
     rng = np.random.default_rng(0)
     Spy.fits = []
-    arm_controls.shuffled_recall(frames, llm, "history", "all_projects", rng)
-    arm_controls.shuffled_recall(frames, llm, "history", "all_projects", rng)
+    arm_controls.shuffled_recall(frames, llm, "all_projects", rng)
+    arm_controls.shuffled_recall(frames, llm, "all_projects", rng)
     middle = study.middle_dates(frames["toy"])
     assert len(Spy.fits) == 2 * len(middle)                         # once per date per shuffle: no reuse
     pool = pd.concat(frames.values(), ignore_index=True)
@@ -377,7 +377,7 @@ def test_each_shuffle_retrains_one_model_for_all_projects_on_the_shuffled_rows(m
         orig = pool.loc[tr.index, "llm_type_share_fix"].to_numpy()  # the same rows, unshuffled
         assert not np.allclose(tr.llm_type_share_fix.to_numpy(), orig)
     Spy.fits = []
-    arm_controls.shuffled_recall(frames, llm, "history", "per_project", rng)
+    arm_controls.shuffled_recall(frames, llm, "per_project", rng)
     assert len(Spy.fits) == 2 * len(middle) and all(tr.project.nunique() == 1 for tr in Spy.fits)
 
 

@@ -17,14 +17,6 @@
     "add_generation_prompt": true
   },
   "input_cap_tokens": 6000,
-  "report_arm": {
-    "note": "methodology-v2, change M8: open bug report -> candidate file paths (02_llm/report_inputs.py)",
-    "prompt": "report_files",
-    "max_tokens": 400,
-    "report_text_cap_tokens": 2500,
-    "max_candidates": 20,
-    "earlier_commits_listed": 5
-  },
   "engine": {
     "seed": 0,
     "dtype": "float16",

@@ -9,14 +9,11 @@
    each answer value (from the token logprobs), the evidence quotes, and the prompt id,
    version and hash.
 
---arm (methodology-v2): history (default; inputs/requests/answers.parquet, prompts fix_item and
-commit_message) or reports (report_inputs/report_requests/report_answers.parquet, prompt
-report_files with a schema cut to each report's candidates and max_tokens from llm_config.json
-report_arm). Both share the response cache.
+Prompts: fix_item (past bug-fix items) and commit_message (recent commit messages).
 
 Usage:
-  .venv/Scripts/python.exe 02_llm/run_qwen.py [--arm reports] --dry-run   requests, saved and missing; no model
-  python 02_llm/run_qwen.py [--arm reports] [--limit N]                   generate missing (GPU), then parse
+  .venv/Scripts/python.exe 02_llm/run_qwen.py --dry-run   requests, saved and missing; no model
+  python 02_llm/run_qwen.py [--limit N]                   generate missing (GPU), then parse
 Exit code 2: responses are missing and vLLM is not available on this machine.
 """
 import datetime as dt
@@ -31,20 +28,7 @@ import pandas as pd
 import llm
 
 BATCH = 256
-
-
-ARMS = {   # --arm: (inputs file, requests file, answers file)
-    "history": ("inputs.parquet", "requests.parquet", "answers.parquet"),
-    "reports": ("report_inputs.parquet", "report_requests.parquet", "report_answers.parquet"),
-}
-
-
-def request_overrides(cfg: dict, prompt: dict, kind: str, n_candidates=None):
-    """(schema, sampling) overrides of one request: none for the history arm; for a report, the
-    schema with its n candidate fields and the report arm's max_tokens (methodology-v2, M8)."""
-    if kind != "report":
-        return None, None
-    return llm.report_schema(prompt["schema"], int(n_candidates)), {"max_tokens": cfg["report_arm"]["max_tokens"]}
+FILES = ("inputs.parquet", "requests.parquet", "answers.parquet")      # in data/llm/
 
 
 def build_requests(cfg: dict, inputs: pd.DataFrame, tok):
@@ -53,11 +37,9 @@ def build_requests(cfg: dict, inputs: pd.DataFrame, tok):
     template = llm.chat_template(cfg)
     prompts = {k: llm.load_prompt(p) for k, p in llm.KIND_PROMPT.items()}
     rows, reqs = [], {}
-    n_cand = inputs.n_candidates if "n_candidates" in inputs else [None] * len(inputs)
-    for iid, kind, text, n in zip(inputs.input_id, inputs.kind, inputs.text, n_cand):
+    for iid, kind, text in zip(inputs.input_id, inputs.kind, inputs.text):
         p = prompts[kind]
-        schema, sampling = request_overrides(cfg, p, kind, n)
-        req = llm.make_request(cfg, p, template, text, schema=schema, sampling=sampling)
+        req = llm.make_request(cfg, p, template, text)
         key = llm.request_key(req)
         reqs[key] = req
         rows.append(dict(input_id=iid, kind=kind, key=key, prompt_id=p["id"], prompt_version=p["version"],
@@ -142,8 +124,7 @@ def collect(rows: pd.DataFrame, inputs: pd.DataFrame, tok) -> pd.DataFrame:
 
 
 def main(argv):
-    arm = argv[argv.index("--arm") + 1] if "--arm" in argv else "history"
-    f_inputs, f_requests, f_answers = ARMS[arm]
+    f_inputs, f_requests, f_answers = FILES
     cfg = llm.load_config()
     tok = llm.load_tokenizer(cfg)
     inputs = pd.read_parquet(llm.LLM_DATA / f_inputs)

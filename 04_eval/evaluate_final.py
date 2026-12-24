@@ -12,7 +12,7 @@ models differ from the base model only in the added columns):
   draft                 the draft model as proposed: team LightGBM, Equation 1
   base                  the Phase-3 model and ranking (the reference)
   <arm>:llm             base retrained with the arm's LLM facts, for each arm whose facts exist
-  <arm>:counts / random3 / nonllm / rounded (/ llm_sum)   base retrained with the Phase-5 control inputs
+  <arm>:counts / random3 / nonllm / rounded   base retrained with the Phase-5 control inputs
   <arm>:shuffled        mean over `test_shuffles` retrained shuffles (share of shuffles >= llm is reported)
   every simple ranking  (04_eval/baselines.py)
 Every arm with facts is reported, even one that failed Phase 5: a negative result on untouched dates is stronger.
@@ -47,7 +47,7 @@ import harness
 import seeds
 import study
 import study_settings
-from arm_controls import ARMS, attach, methods as arm_methods, shuffle_history, shuffle_reports
+from arm_controls import ARMS, attach, methods as arm_methods, shuffle_history
 from baselines import SIMPLE
 from dev_data import FACTS, METHOD_PROJECTS, REPO, load_dev, load_test
 
@@ -181,16 +181,11 @@ def run(s, label, projects, arms, boot, tag):
               flush=True)
     metrics, found, fixes = harness.merge_runs(runs)
     rng = np.random.default_rng(seeds.CONTROLS)
-    pr = None
-    if "reports" in arms:
-        import report_facts
-        pr = report_facts.pairs()
     shuf_rows = []
     for a in arms:
         llm_m = next(m for m in ms if m.name == f"{a}:llm")
         for r in range(s["test_shuffles"]):
-            shuffled = {p: shuffle_history(df, rng) if a == "history" else shuffle_reports(df, pr[pr.project == p], rng)
-                        for p, df in frames.items()}
+            shuffled = {p: shuffle_history(df, rng) for p, df in frames.items()}
             tr = fixed_training(shuffled, train_dates, s["training"])      # retrained on the shuffled rows
             rs = [harness.evaluate(sdf, [harness.Method(f"{a}:shuffled", llm_m.learner, llm_m.cols, llm_m.ranking)],
                                    test_dates[p], mode="fixed", **tr[p]) for p, sdf in shuffled.items()]
