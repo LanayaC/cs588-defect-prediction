@@ -19,7 +19,8 @@ PROJECTS = ["manifoldcf", "cayenne"]
 BACKUP_PROJECTS = ["tika", "nutch"]
 # methodology-v2 (IMPLEMENTED_METHODOLOGY.md, change M1): the study now runs on the 12 hand-labelled
 # projects with enough clean-buggy files (01_data/release_files/README.md). manifoldcf and cayenne are
-# the pilot, whose test dates were opened early; PROJECTS stays the pilot so the draft scripts still run.
+# the pilot, whose test dates were opened early. PROJECTS stays the pilot: the EDA scripts run on it, and
+# extract_repos.py and build_snapshots.py build it when no project is named.
 PILOT_PROJECTS = ["manifoldcf", "cayenne"]
 METHOD_PROJECTS = ["ant-ivy", "commons-math", "wss4j", "commons-configuration", "commons-vfs", "opennlp",
                    "commons-compress", "parquet-mr", "giraph", "commons-jcs", "commons-net", "santuario-java"]

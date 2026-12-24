@@ -42,3 +42,10 @@ def test_checksum_file_lists_every_data_file():
     on_disk = {f"{d}/{f.name}" for d in ("data/export", "data/processed") if (REPO / d).exists()
                for f in (REPO / d).iterdir() if f.is_file()}
     assert on_disk <= listed, f"not in the checksum file: {sorted(on_disk - listed)}"
+
+
+def test_the_dump_build_covers_every_study_project():
+    sys.path.insert(0, str(REPO / "01_data" / "eda"))
+    import common
+    import reproduce
+    assert reproduce.STUDY_PROJECTS == common.STUDY_PROJECTS

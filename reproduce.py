@@ -1,6 +1,6 @@
 """Run every stage of the study in order. See "How to reproduce" in README.md.
 
-  python reproduce.py                   all stages from the data zip (env ... final-test; see PLAN.md)
+  python reproduce.py                   all stages from the data zip (env ... final-test; see RUNNING.md)
   python reproduce.py --from-dump       start from the SmartSHARK dump (MongoDB 4.4; hours, ~65 GB)
   python reproduce.py --list            list the stages
   python reproduce.py --only tests      one stage
@@ -8,9 +8,10 @@
 
 Run it with the project interpreter (.venv/Scripts/python.exe on Windows, .venv/bin/python
 elsewhere). Stops at the first failing stage. llm-run needs the GPU machine unless every LLM
-response is already saved (exit code 2 otherwise); without a GPU, 02_llm/run_openrouter.py is the hosted
-alternative (another model: a reported deviation, see 02_llm/LLM_RUN.md).
-The newest 3 dates stay closed: no stage reads their labels (the snapshots hold none).
+response is already saved (exit code 2 otherwise); without a GPU, 02_llm/run_openrouter.py can try the
+pipeline on a hosted model (another model, not the study's answers; see 02_llm/LLM_RUN.md).
+The newest 3 dates stay closed until final-test: the snapshots hold no labels for them, and only
+evaluate_final.py reads the separate test-label files (01_data/build_snapshots.py --open-test).
 """
 import hashlib
 import subprocess
@@ -23,6 +24,11 @@ PY = sys.executable
 DUMP = REPO / "data" / "raw" / "smartshark_2_2_small.agz"
 DUMP_MD5 = "3603ff0ad49ce74517c149c3f6dffcaa"
 PLATFORM_ONLY = {"pywinpty"}          # in the lock (Windows) but not installable elsewhere
+# = 01_data/eda/common.py STUDY_PROJECTS (the 12 method projects, then the pilot); test_repro.py checks it.
+# extract_repos.py and build_snapshots.py build only the pilot when no project is named.
+STUDY_PROJECTS = ["ant-ivy", "commons-math", "wss4j", "commons-configuration", "commons-vfs", "opennlp",
+                  "commons-compress", "parquet-mr", "giraph", "commons-jcs", "commons-net", "santuario-java",
+                  "manifoldcf", "cayenne"]
 TESTS = ["test_repro.py", "01_data/eda/test_eda.py", "02_llm/test_items.py", "02_llm/test_inputs.py",
          "02_llm/test_llm.py", "04_eval/test_metrics.py", "04_eval/test_study.py"]
 
@@ -77,8 +83,9 @@ DUMP_STAGES = {
              [check_dump_md5, ["bash", "01_data/mongo.sh", "start"], ["bash", "01_data/mongo.sh", "restore"]]),
     "build-data": ("EDA steps 0-2, git repos, snapshots and export tables (needs MongoDB)",
                    [py("01_data/eda/00_schema.py"), py("01_data/eda/01_project_ranking.py"),
-                    py("01_data/eda/02_timeline.py"), py("01_data/extract_repos.py"),
-                    py("01_data/build_snapshots.py"), py("01_data/export_tables.py", "--csv"),
+                    py("01_data/eda/02_timeline.py"), py("01_data/extract_repos.py", *STUDY_PROJECTS),
+                    py("01_data/build_snapshots.py", *STUDY_PROJECTS),
+                    py("01_data/export_tables.py", "--csv", *STUDY_PROJECTS),
                     py("01_data/eda/03_snapshot_eda.py"), py("01_data/eda/04_lineage_check.py")]),
 }
 STAGES = {
@@ -119,7 +126,7 @@ def run(name, desc, steps):
             print(f"\nStage {name} failed (exit {r.returncode}).")
             if name == "llm-run" and r.returncode == 2:
                 print("Expected until the LLM responses exist: run this stage on the GPU machine, or use "
-                      "02_llm/run_openrouter.py (02_llm/LLM_RUN.md, PLAN.md).")
+                      "02_llm/run_openrouter.py to try the pipeline on a hosted model (02_llm/LLM_RUN.md).")
             sys.exit(r.returncode)
     print(f"--- {name} done in {time.time() - t:.0f} s", flush=True)
 
