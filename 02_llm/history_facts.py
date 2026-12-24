@@ -9,7 +9,8 @@ item lists (input_map.parquet). Every date is covered; no label is read.
   LLM facts
     llm_type_share_<t>   mean over the recent commits of P(type = t), t in fix / behavior_change /
                          cleanup / unclear. Commit type is the one history answer with a signal among
-                         files with the same number of commits (IMPLEMENTATION_PLAN.md section 2.3).
+                         files with the same number of commits (IMPLEMENTATION_PLAN.md section 2.3,
+                         branch old-method).
     llm_<q>_any          largest P(yes) over the past bug-fix items, q in high_risk_kind / cause_unclear /
                          partial_fix
     llm_<q>_share        mean P(yes) over those items

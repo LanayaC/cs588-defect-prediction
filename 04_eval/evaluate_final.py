@@ -1,4 +1,4 @@
-"""Phase 7: the test, run once (IMPLEMENTATION_PLAN.md Phase 7; changes M1, M3, M5).
+"""Phase 7: the test, run once (RUNNING.md Phase 7; changes M1, M3, M5).
 
 Every choice comes from study_settings.py
 (label, learner, ranking, training, main arm, win rule). Each test date (the newest 3 dates of

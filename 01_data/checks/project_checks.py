@@ -1,4 +1,4 @@
-"""Checks of the 12 method projects before any modelling (Phase 1; analysis_2026-12-16/PLAN.md section 4).
+"""Checks of the 12 method projects before any modelling (Phase 1 in RUNNING.md).
 
 Development dates only (oldest and middle); the newest 3 dates are counted (files) but never labelled.
 Per project:

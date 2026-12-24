@@ -1,7 +1,7 @@
 """Checks for the methodology-v2 evaluation code on small made-up data (no data files needed):
 metrics (Popt, tie rule), statistics (commit bootstrap, Wilcoxon, Cliff's delta), rankings, learners,
-the harness (no training on the evaluated date or later), the protocol guard, the arm controls and
-the budget curves.
+the harness (no training on the evaluated date or later), the test's settings and rules, the arm
+controls and the budget curves.
 Usage: .venv/Scripts/python.exe -m pytest 04_eval/test_study.py -q
 """
 import numpy as np

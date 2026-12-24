@@ -1,61 +1,49 @@
-# 01_data - Data preparation
+# 01_data: data preparation
 
-## This branch: `hand-labelled-data`
-Builds the snapshot data for the 19 SmartSHARK projects that have hand-validated bug-fix lines,
-plus manifoldcf and cayenne. The method runs on 12 of them; see `release_files/README.md`.
+Turns the SmartSHARK 2.2 dump into the tables every later step reads.
+- **Snapshots:** one row per (project, prediction date, production Java file), on 1 January and 1 July. Each row holds the six file facts, the LLM item lists and the labels. The labels stay empty on the newest 3 dates, which are the final test.
+- **Export tables:** commits, file actions, files, issues, comments and issue events, from which the LLM inputs are built.
 
-What changed from İlayda's version (`data-analysis` branch):
-- **Clean label:** new `label_clean` and `label_clean_checked` columns. A fix counts only where it has a
-  hand-labelled bug-fix line, and `package`/`import` lines do not count (rule 2). `label` is unchanged.
-- **Rule 1:** each date's files come from the mainline (first-parent history) at 00:00 UTC, never from a
-  side branch.
-- **Rule 3:** the production filter also drops sandbox, experimental, proposal, user-guide, template,
-  test-data, generated and vendor/stub folders, plus generated code found by its header.
-- **Build fixes:** main branches for the 19 projects; MongoDB port set by `SMARTSHARK_MONGO_PORT` (27018 for
-  the local 4.4 restore); deterministic `group` tie-break; no crash on a date with no history yet; every
-  count written to `data/processed/build_log_<project>.json` and `build_log_<project>_dates.csv`.
+The build covers the 19 SmartSHARK projects with hand-validated bug-fix lines, plus manifoldcf and cayenne. The study uses 12 of them, with manifoldcf and cayenne as the pilot ([release_files/README.md](release_files/README.md)).
 
-Where things are:
+## The rules
+- **`label_clean`** (the study's label): a fix counts only where it changed a hand-labelled bug-fix line of the file, and `package`/`import` lines do not count. `label` (any change by a fix commit) is kept for comparison, and `label_clean_checked` marks rows whose 0 was never checked by hand.
+- **Mainline only:** each date's files come from the mainline (first-parent history) at 00:00 UTC, never from a side branch.
+- **Production filter:** test code is dropped, and so are sandbox, experimental, proposal, user-guide, template, test-data, generated and vendor/stub folders, plus generated code found by its header.
+- **Fix-commit columns:** `label_fix_commits` and `label_clean_fix_commits` list the fix commits behind each positive, for the commit-level intervals.
+- **`--open-test`** (final test only) also labels the newest 3 dates and writes them to a separate file, `test_labels_<project>.parquet`.
+
 | What | Where |
 |---|---|
 | The rules in plain English, with their effect per project | [DATA_RULES.md](DATA_RULES.md) |
-| The rules in code | `build_snapshots.py` (rules 1 and 2), `eda/common.py` (rule 3) |
+| The rules in code | `build_snapshots.py`, `eda/common.py` (the production filter) |
 | Columns, summary per project, known limits | [DATA_COLUMNS.md](DATA_COLUMNS.md), [DATA_SUMMARY.md](DATA_SUMMARY.md), [KNOWN_LIMITS.md](KNOWN_LIMITS.md) |
-| Checks (rebuild vs. test build, second rebuild, independent recount, samples) | `checks/`, results in `checks/output/` |
-| Hand-over folder and zip for the team Drive (git-ignored) | `make_release.py` → `release_hand_labelled/` |
-| Checksums of the built data | `hand_labelled_checksums.sha256` |
-
-Rebuild: `SMARTSHARK_MONGO_PORT=27018 .venv/Scripts/python.exe 01_data/build_snapshots.py <project ...>`
-(name the projects; with no arguments it builds only manifoldcf and cayenne). It takes about 15 minutes for all 21.
-
----
-Will hold the scripts that turn SmartSHARK 2.2 into CSV tables:
-snapshots (1 Jan / 1 Jul), labels (validated bug fix in the next 6 months),
-and the 6 basic facts per file (defined in the paper).
-Data is not stored here. Teammates get the exported CSVs as a dated zip
-on Google Drive.
-
-## Local setup (Windows, Git Bash)
-- Python: the project `.venv` (Python 3.13).
-- Portable MongoDB 4.4.29 + database tools 100.9.5, unzipped into `data/mongodb/`
-  (git-ignored, no admin rights or Windows service needed).
-- SmartSHARK 2.2 small backup in `data/raw/smartshark_2_2_small.agz` (39 GB,
-  https://doi.org/10.25625/MLODEH).
-- `bash 01_data/mongo.sh start|stop|status|restore` starts, stops, checks, or
-  restores the database into `data/db/` (about 65 GB).
-- MongoDB is only an intermediate step. Everything needed is exported to
-  CSV/Parquet, and all later work reads those files.
-- Install the packages with `.venv/Scripts/python.exe -m pip install -r requirements.txt`.
+| Source, dump MD5 and build details | [PROVENANCE.md](PROVENANCE.md) |
+| Checks of the build (rebuild against the earlier build, second rebuild, independent recount, samples) | `checks/`, results in `checks/output/` |
+| EDA of the pilot projects (made for the draft method) | [eda/EDA_REPORT.md](eda/EDA_REPORT.md) |
 
 ## Scripts
+
 | Script | Output (all git-ignored) |
 |---|---|
-| `extract_repos.py` | git repos from the release into `data/repos/<p>/<p>` |
-| `build_snapshots.py` | `data/processed/snapshots_<p>.parquet`: one row per (date, production Java file) with the six facts, the case (Table 3), the LLM item lists, and the label (empty on the final-test dates) |
-| `export_tables.py --csv` | `data/export/`: commits, file_actions, files, issues, comments, issue_events (46 MB for 2 projects; for the team Drive zip) |
-| `eda/` | EDA steps 0-9; findings and decisions in [eda/EDA_REPORT.md](eda/EDA_REPORT.md) |
-| `checksums.py --check` | compares every file in `data/export/` and `data/processed/` with `data_checksums.sha256` (committed). Source, dump MD5 and build commit: [PROVENANCE.md](PROVENANCE.md) |
+| `extract_repos.py <project ...>` | git repositories from the dump into `data/repos/<p>/<p>` |
+| `build_snapshots.py <project ...>` | `data/processed/snapshots_<p>.parquet`, and every count in `build_log_<p>.json` and `build_log_<p>_dates.csv` |
+| `export_tables.py --csv [project ...]` | `data/export/`: commits, file_actions, files, issues, comments, issue_events (parquet, and csv copies) |
+| `checks/project_checks.py` | per-project tables of the 12 method projects (dates, files, positives, clumps); Phase 1 in [../RUNNING.md](../RUNNING.md) |
+| `checks/line_label_coverage.py` | the share of fix commits with hand line labels, per project and year (needs MongoDB) |
+| `make_release.py` | a release folder and zip of the snapshots (`release_hand_labelled/`) |
+| `checksums.py --check` / `--write` | compares the data files with `data_checksums.sha256`, or records them |
+| `eda/` | EDA steps 0–5 and 7 on the pilot projects; `common.py` holds the project lists and the date split |
 
-Projects: manifoldcf and cayenne (backups: tika and nutch); see the EDA report.
+Name the projects when you run `extract_repos.py` or `build_snapshots.py`: with no arguments they build only the pilot. `reproduce.py --from-dump` names all 14. Building all 21 projects takes about 15 minutes.
 
-Status: data prepared, first EDA pass done.
+## The two checksum files
+- **`data_checksums.sha256`** is what the `data` stage checks (`checksums.py --check`). It covers the pilot's export tables, the snapshots of the 14 study projects (12 method projects and the pilot) and the build logs of the 12 method projects.
+- **`hand_labelled_checksums.sha256`** records the hand-labelled build of 2026-12-17: the snapshots and build logs of all 21 projects. It is a record only; no script reads it.
+
+## Local setup for the build
+- **MongoDB:** portable MongoDB 4.4.29 and database tools 100.9.5, unzipped into `data/mongodb/` (git-ignored; no admin rights or service needed).
+- **Dump:** the SmartSHARK 2.2 small dump in `data/raw/smartshark_2_2_small.agz` (39 GB, https://doi.org/10.25625/MLODEH).
+- **`bash 01_data/mongo.sh start|stop|status|restore`** starts, stops, checks, or restores the database into `data/db/` (about 65 GB).
+  - The default port is 27017; set `SMARTSHARK_MONGO_PORT=27018` to read a second, local 4.4 restore.
+  - MongoDB is only an intermediate step: everything later reads the exported parquet files.

@@ -1,62 +1,67 @@
-# CS588 - Budget-Aware File-Level Defect Prediction
+# CS588: Budget-aware file-level defect prediction with LLM-read history
 
-CS588 course project, Bilkent University (Fall 2026).
+CS588 course project, Bilkent University, Fall 2026.
 
-We predict which production Java files will receive a validated bug fix in the
-next 6 months, and test whether facts that an LLM reads from project text (no code)
-improve recall at 20% of lines of code.
+We predict which production Java files of an Apache project will receive a validated bug fix in the next 6 months. The files are then ranked so that a reviewer who reads the first 20% of the lines of code finds as many of them as possible. The study asks three questions:
 
-**Methodology v2 (December 2026).** After the pilot (manifoldcf, cayenne), the method was revised:
-- the test is now the 12 hand-labelled projects, on `label_clean`;
-- the base model is smaller, with a score-per-line ranking;
-- evaluation is rolling, with commit-level intervals and simple baselines;
-- one model on all files replaces the swap rules;
-- the LLM arm reads each file's history (recent commits and past fixes) once; what is taken from its answers
-  changed (commit types; "any" and "share" instead of sums; evidence-first prompts);
-- every LLM gain must beat a set of controls;
-- budget curves replace the selector: the LLM's answers are used for 5, 10, 20, 50 or 100% of the files,
-  picked by the base score or at random (nothing learned picks them);
-- the open-report arm (M8) is written but will not be run in this study (2026-12-19).
+- **RQ1. Can LightGBM beat simple rules?** Does a small LightGBM model on six file facts rank better than simple rules such as "most past fixes first" or "smallest file first"?
+- **RQ2. Does reading file history help?** Qwen3-8B reads each file's recent commit messages and past bug fixes (text only, no code). Do its answers, added to the model, find more bug-fix files than the model alone and than a set of controls?
+- **RQ3. How many files should Qwen read?** If Qwen may read only 5–50% of the files, which files should it read, and how much of the full result is kept?
 
-The LLM step runs on a GPU with the pinned Qwen3-8B, or without one through a hosted backend
-(`02_llm/run_openrouter.py`; another model, reported as a deviation).
+## Results at a glance
 
-| Read | For |
+| RQ | Development dates (rolling, 88 project-dates) | Final test (newest 3 dates, 36 project-dates) |
+|---|---|---|
+| RQ1 | **Partly.** Small LightGBM + Equation 1 (recall 0.287) clearly beats random (0.197), smallest first (0.191) and largest first (0.177). It is not clearly different from the change and past-fix rankings, and past fixes is ahead (0.314, +0.025, −0.028 to +0.079). [release_2026-12-19](release_2026-12-19/README.md), section 2 | TODO(test-release) |
+| RQ2 | **No difference found (FAIL).** `llm` 0.285 against `base` 0.287: −0.002 (−0.039 to +0.036). 7.5% of the retrained shuffles reach `llm`; the rule needs fewer than 5%. [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md) | TODO(test-release) |
+| RQ3 | **No strategy is clearly best.** Top-scored, random and boundary picking differ by at most 0.016 at any budget, and no interval excludes 0. Same file | TODO(test-release) |
+
+- Recall is the share of bug-fix files found in the first 20% of lines, averaged over project-dates.
+- Intervals are 95% bootstrap intervals; the RQ1 development intervals are file-level, all others commit-level.
+- RQ2's primary comparison wins only if the gain is at least 0.02 and its interval is above 0 (deviation V21).
+- The Qwen answers have not yet been checked by two reviewers (deviation V17), so every LLM result is provisional.
+
+## Method in brief
+- **Data:** SmartSHARK 2.2. There are 12 Apache projects with hand-validated bug-fix lines: ant-ivy, commons-math, wss4j, commons-configuration, commons-vfs, opennlp, commons-compress, parquet-mr, giraph, commons-jcs, commons-net and santuario-java.
+  - There is one snapshot of the production Java files every 1 January and 1 July.
+  - Each project's dates are split into oldest, middle and newest. The newest 3 dates are the final test, opened once.
+- **Label:** `label_clean` = 1 if a validated bug-fix commit in the next 6 months changed a hand-labelled bug-fix line of the file. `label`, which counts any change by a fix commit, is the sensitivity check.
+- **Base model:** a small LightGBM per project on six file facts: lines of code, methods, largest cyclomatic complexity, changes and authors in the last 12 months, and past fixes. Files are ranked by Equation 1 (score adjusted for size). It was chosen on the development dates among 4 learners × 3 rankings (deviation V16).
+- **LLM arm:** Qwen3-8B-AWQ (pinned revision, vLLM, greedy decoding) reads each file's recent commit messages and past fixes with their bug reports.
+  - The commit prompt asks for the commit's type (fix, behavior change, cleanup, unclear).
+  - The fix-item prompt asks three questions: high-risk kind, cause unclear, partial fix.
+  - Answer probabilities from the logprobs become per-file "share" and "any" facts that are added to the base model.
+- **Controls:** the same model with item counts only, with random columns, with keyword versions of the facts, and with rounded facts. In addition, 40 (development) or 100 (test) retrained shuffles of the LLM facts.
+- **Budget curves:** Qwen's answers are used only for the 5, 10, 20 or 50% of files with the highest base score, or for random files. The 100% budget is the full LLM row.
+- **Evaluation:**
+  - Development is rolling over the middle dates: each date is scored by a model trained on all earlier dates of its project.
+  - The metric is recall at 20% of lines.
+  - Intervals use a commit-level bootstrap, with Wilcoxon and Cliff's delta over project-dates.
+  - The test trains on all development dates and scores the newest 3 dates once.
+
+Details: [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) (every change from the draft method, and why), [RUNNING.md](RUNNING.md) (every phase, step by step), [study_settings.py](study_settings.py) (the settings), and [deviations_from_draft.md](deviations_from_draft.md) (every decision taken after a result was known).
+
+## Repository layout
+
+| Path | What it holds |
 |---|---|
-| [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) | what changed, why, and where in the code |
-| [PLAN.md](PLAN.md) | how to run every phase, what is compared and what is reported |
-| [study_settings.py](study_settings.py) | the settings of the study and of the final test |
-| [analysis_2026-12-16/IMPLEMENTATION_PLAN.md](analysis_2026-12-16/IMPLEMENTATION_PLAN.md) | the weak points and the evidence behind every change |
+| [01_data/](01_data/README.md) | SmartSHARK export, snapshot build (labels and the six facts), the data rules, and checks |
+| [02_llm/](02_llm/README.md) | LLM inputs, prompts, the Qwen runner and its response cache, the history facts |
+| [03_models/](03_models/README.md) | Data loading (keeps the test labels closed), the learners, saving and loading models |
+| [04_eval/](04_eval/README.md) | Metrics, rankings, the evaluation harness, statistics, and the runners of Phases 2–7 |
+| [release_2026-12-19/](release_2026-12-19/README.md) | The base models of the 12 projects and the Phase 3 tables (RQ1; no LLM) |
+| [release_2026-12-20/](release_2026-12-20/README.md) | The Qwen3-8B run record, the evidence audit, and the development results of RQ2 and RQ3 |
+| TODO(test-release) | The final test |
+| `reproduce.py` | Runs every stage in order |
+| `study_settings.py`, `seeds.py` | The study's settings and every random seed |
+| `.python-version`, `requirements.lock`, `requirements.txt` | Python 3.13.1, the full package lock, and the direct dependencies |
+| `test_repro.py` | Checks of the seeds, pins and checksum lists |
 
-## Status
-- Data: 21 projects built with hand-labelled bug-fix lines (`hand-labelled-data`); 12 are used for the method.
-- Pilot (draft method): base model, LLM history facts, selectors and the pilot final test were run; the pilot
-  test was opened on 2026-12-15 (`deviations_from_draft.md` D6).
-- Methodology v2: code and tests done, checked end to end on the pilot. On 2026-12-19: the history arm on
-  the pilot and on commons-math + wss4j (both FAIL), base models on the 12 projects, and, with hosted LLM
-  answers, the history arm and budget curves on all 12 projects (FAIL: `llm` 0.289 against `base` 0.287, base
-  small LightGBM + Equation 1). The group chose that base model (`study_settings.py`; deviation V16) and Qwen3-8B as the
-  study's LLM, so the hosted-answer results are provisional. Every table is in `release_2026-12-19/`; the hand-off
-  for the LLM round is `base_models_per_project/`. What is left: PLAN.md, "Still to do". The newest 3 dates are
-  still closed.
-
-## Folders
-| Folder | What it is for |
-|---|---|
-| `01_data/` | Export SmartSHARK data, build snapshots, labels and basic facts; `checks/` for the data checks |
-| `02_llm/` | Prompts and scripts of the LLM arm (history text, M9) and of the open-report arm (M8, not run in this study) |
-| `03_models/` | Data loading (`dev_data.py`), learners (`learners.py`); the draft's base, selector and re-scoring models |
-| `04_eval/` | Metrics, rankings, harness, statistics, Phase 3/5/6/7 runners; the draft's evaluation scripts |
-| `hand_labels/` | The manual checks of LLM answers |
-| `release_2026-12-15/`, `release_2026-12-19/` | Dated releases of models and result tables, committed on purpose (each README explains) |
-| `base_models_per_project/` | **Start here for the LLM round:** the base models trained on each of the 12 projects separately, their results without any LLM, and the steps to run the LLM round on top |
-| `study_settings.py` | The study's settings, read by the runners in `04_eval/` |
-
-## How to reproduce
-All commands run from the repo root. Windows paths are shown; elsewhere use
-`.venv/bin/python` instead of `.venv/Scripts/python.exe`.
+## Reproducing
+All commands run from the repo root with the project interpreter: `.venv/bin/python` on Linux and macOS, `.venv/Scripts/python.exe` on Windows.
 
 **What is pinned and recorded:**
+
 | What | Where |
 |---|---|
 | Python 3.13.1 | `.python-version` |
@@ -68,90 +73,93 @@ All commands run from the repo root. Windows paths are shown; elsewhere use
 
 ### 1. Environment
 ```
-py -3.13 -m venv .venv                     # Python 3.13.1; Linux: python3.13 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r requirements.lock
+python3.13 -m venv .venv                                   # Windows: py -3.13 -m venv .venv
+grep -v pywinpty requirements.lock > req.txt               # pywinpty is Windows-only
+.venv/bin/python -m pip install -r req.txt                 # Windows: .venv/Scripts/python.exe -m pip install -r requirements.lock
 ```
-On Linux or macOS, leave out `pywinpty` (Windows only):
-`grep -v pywinpty requirements.lock > req.txt && .venv/bin/python -m pip install -r req.txt`.
+`requirements.txt` lists only the direct dependencies, pinned to the same versions, for a quick install. The `env` stage checks the full lock.
 
 ### 2. Data
-Unzip the dated data zip from the team Drive into `data/`, giving `data/export/` and
-`data/processed/`. The `data` stage checks every file against its recorded SHA-256.
+The data is not in git, because of its size. `reproduce.py` expects `data/export/` and `data/processed/`. There are two ways to get them:
+- **The built data** (a dated zip, shared within the team): unzip it into `data/`. The `data` stage checks every file against `01_data/data_checksums.sha256`.
+- **Rebuild from the public dump:** put `smartshark_2_2_small.agz` ([DOI 10.25625/MLODEH](https://doi.org/10.25625/MLODEH)) in `data/raw/`, set up MongoDB 4.4 ([01_data/README.md](01_data/README.md)), and add `--from-dump` to the command below.
+  - This takes hours and about 65 GB.
+  - Its MD5 is checked before the restore.
+  - Rebuilt parquet bytes can differ from the recorded checksums ([01_data/PROVENANCE.md](01_data/PROVENANCE.md)).
 
-To rebuild from the SmartSHARK dump instead:
-1. Put `smartshark_2_2_small.agz` in `data/raw/`.
-2. Set up MongoDB 4.4 (`01_data/README.md`).
-3. Add `--from-dump` to the command in step 3. Its MD5 is checked before the restore.
+### 3. Run the stages
+```
+.venv/bin/python reproduce.py --list                          # the stages and what they do
+.venv/bin/python reproduce.py                                 # all stages in order; stops at the first failure
+.venv/bin/python reproduce.py --from llm-inputs --to keyword-facts   # a range
+.venv/bin/python reproduce.py --only tests                    # one stage
+```
 
-### 3. Run every stage
-```
-.venv/Scripts/python.exe reproduce.py --list    # the stages and what they do
-.venv/Scripts/python.exe reproduce.py           # all stages in order; stops at the first failure
-.venv/Scripts/python.exe reproduce.py --from base-model --to keyword-facts   # a range
-```
 | Stage | Runs | Output (git-ignored) |
 |---|---|---|
-| `dump`, `build-data` | only with `--from-dump`: MD5 check, `mongo.sh restore`, EDA 0-4, `extract_repos.py`, `build_snapshots.py`, `export_tables.py --csv` | `data/export/`, `data/processed/` |
-| `env` | Python version and installed packages vs `requirements.lock` | |
+| `dump`, `build-data` | only with `--from-dump`: MD5 check, `mongo.sh restore`, EDA 0–4, `extract_repos.py`, `build_snapshots.py` and `export_tables.py --csv` for the 12 projects and the pilot | `data/export/`, `data/processed/` |
+| `env` | Python version and installed packages against `requirements.lock` | |
 | `data` | `01_data/checksums.py --check` | |
-| `tokenizer` | download the pinned Qwen3 tokenizer and chat template, check their SHA-256 | `data/tokenizer/` |
+| `tokenizer` | download the pinned Qwen3 tokenizer and chat template, and check their SHA-256 | `data/tokenizer/` |
 | `tests` | all unit tests | |
-| `eda` | `05_text_eda.py`, `06_manual_inputs.py` (the C2 sample must come out identical to `hand_labels/c2_sample_ids.csv`), `07_check_snapshots.py` | `outputs/eda/` |
-| `base-model` | `03_models/base_model.py` | `saved_models/`, `outputs/03_models/` |
-| `eval-base` | `04_eval/evaluate_base.py` (middle dates only) | `outputs/04_eval/` |
-| `keyword-counts` | `02_llm/keyword_counts.py` (oldest + middle dates) | `outputs/02_llm/` |
+| `eda` | `01_data/eda/05_text_eda.py`, `07_check_snapshots.py` (data checks on the pilot projects) | `outputs/eda/` |
+| `project-checks` | `01_data/checks/project_checks.py` (Phase 1) | `outputs/checks/` |
+| `select-base` | `04_eval/select_base.py` (Phase 3, RQ1) | `outputs/study/phase3/` |
+| `power` | `04_eval/power.py` (Phase 2) | `outputs/study/power/` |
+| `keyword-counts` | `02_llm/keyword_counts.py` (pilot projects, oldest + middle dates) | `outputs/02_llm/` |
 | `llm-inputs` | `02_llm/build_inputs.py` | `data/llm/inputs.parquet`, `input_map.parquet` |
 | `keyword-facts` | `02_llm/keyword_facts.py` | `data/llm/keyword_facts.parquet` |
-| `llm-run` | `02_llm/run_qwen.py`: reads saved responses; generates only missing ones (GPU) | `data/llm/responses/`, `answers.parquet` |
-| `project-checks` | `01_data/checks/project_checks.py` (Phase 1) | `outputs/checks/` |
-| `select-base` | `04_eval/select_base.py` (Phase 3) | `outputs/study/phase3/` |
-| `power` | `04_eval/power.py` (Phase 2) | `outputs/study/power/` |
+| `llm-run` | `02_llm/run_qwen.py`: reads saved responses and generates only missing ones (GPU) | `data/llm/responses/`, `answers.parquet` |
 | `history-facts` | `02_llm/history_facts.py` | `data/llm/history_facts.parquet` |
-| `arm-history` | `04_eval/arm_controls.py --arm history` (Phase 5) | `outputs/study/phase5_history/` |
-| `budget` | `04_eval/budget.py` (Phase 6: top-scored against random picking at 5-100% of files) | `outputs/study/budget_history/` |
-| `final-test` | `04_eval/evaluate_final.py` (Phase 7) | `outputs/study/test/` |
-| `open-reports`, `report-coverage`, `report-inputs`, `report-run`, `arm-reports` | the open-report arm; only with `--with-reports` (not run in this study) | `data/llm/report_*.parquet`, `outputs/study/phase5_reports/` |
+| `arm-history` | `04_eval/arm_controls.py` (Phase 5, RQ2) | `outputs/study/phase5_history/` |
+| `budget` | `04_eval/budget.py` (Phase 6, RQ3) | `outputs/study/budget_history/` |
+| `final-test` | `04_eval/evaluate_final.py` (Phase 7; needs the test labels from `build_snapshots.py --open-test`) | `outputs/study/test/` |
 
-`llm-run` exits with code 2 until every LLM response is saved (without a GPU: `02_llm/run_openrouter.py`). The full order, with the
-machines, inputs and go/no-go checks, is in [PLAN.md](PLAN.md).
+`llm-run` exits with code 2 until every LLM response is saved. The order of the phases, the machines and what each output compares are in [RUNNING.md](RUNNING.md).
 
-### 4. LLM step (GPU machine, Linux)
+### 4. The Qwen step (GPU machine, Linux)
 ```
 python3.13 -m venv .venv-gpu && .venv-gpu/bin/pip install -r 02_llm/requirements-gpu.txt
 .venv-gpu/bin/python reproduce.py --only tokenizer
-# copy data/llm/inputs.parquet from the laptop
+# copy data/llm/inputs.parquet from the CPU machine
 .venv-gpu/bin/python 02_llm/run_qwen.py --limit 20   # smoke test; checks in 02_llm/LLM_RUN.md
 .venv-gpu/bin/python 02_llm/run_qwen.py
 ```
-Then:
-- Zip `data/llm/responses/` and `data/llm/runs/` with a date onto the team Drive.
-- Unzip them on the laptop and run `reproduce.py --from llm-run`.
-
-Responses are stored under the hash of their exact input, so any re-run reads them instead
-of calling the model.
+Then copy `data/llm/responses/` back and run `reproduce.py --from llm-run`.
+- Responses are stored under the hash of their exact request, so any re-run reads them instead of calling the model.
+- The study's responses (14,491 inputs, Qwen3-8B-AWQ, 2026-12-20) are kept in a private backup, because the inputs contain developer e-mail addresses from the bug trackers.
+- Without a GPU, `02_llm/run_openrouter.py` can try the pipeline on a hosted Qwen3.5-9B. It is another model, so its answers are not the study's.
 
 ### Random seeds (`seeds.py`)
+
 | Seed | Value | Used by |
 |---|---|---|
-| LightGBM | 42 | `03_models/base_model.py`, `03_models/learners.py` |
-| Random baseline | 42 | `04_eval/evaluate_base.py` (20 repeats), `04_eval/harness.py` (random ranking and tie-breaks) |
-| Bootstrap | 42 | `04_eval/stats.py` commit-level bootstrap |
-| Power | 42 | `04_eval/power.py` simulations |
+| LightGBM | 42 | `03_models/learners.py` |
+| Random baseline | 42 | `04_eval/harness.py`: the random ranking and random tie-breaks |
+| Bootstrap | 42 | `04_eval/stats.py`: commit-level bootstrap |
+| Power | 42 | `04_eval/power.py`: simulations |
 | Controls | 42 | `04_eval/arm_controls.py`, `evaluate_final.py`: random columns and shuffles |
-| Budget | 42 | `04_eval/budget.py`: random picking of the files the LLM reads (20 draws) |
-| C2 sample | 42 | `01_data/eda/06_manual_inputs.py` |
+| Budget | 42 | `04_eval/budget.py`: random picking of the files Qwen reads (20 draws) |
 | EDA random / lineage sample | 42 / 7 | `01_data/eda/03_snapshot_eda.py`, `04_lineage_check.py` |
 | Keyword examples | 42 | `02_llm/keyword_counts.py` |
 | vLLM | 0 | `02_llm/run_qwen.py` (decoding is greedy) |
 
-## Where things run
-- **Data + models:** the lab's Linux server (CPU only)
-- **LLM:** a separate machine with an NVIDIA GPU (not decided yet)
-- **Teammates without server access:** code from GitHub, data CSVs from a
-  dated zip on the team Google Drive
+## Committed results
+`.gitignore` keeps data out of git (`data/`, `outputs/`, `*.csv`, `*.parquet`). The dated release folders are the exception: they are force-added on purpose. They hold models, aggregate tables and run records, but no LLM input text, no LLM answers and no per-file test labels.
+- `release_2026-12-19/` lists a SHA-256 for every file in `SHA256SUMS`: `sha256sum -c SHA256SUMS` from inside the folder.
+- `release_2026-12-20/` holds the development tables of RQ2 and RQ3 and the boundary strategy (deviation V20), with its own tests.
 
-## Team rules
-- Work on your own branch; merge into `main` when your part runs.
-- Never commit data (CSVs, databases, model files, LLM outputs).
-- The Data owner posts the CSV column names early, so others can start
-  on a small fake table.
+## Limitations
+- **The Qwen answers are not yet hand-checked.** The two-reviewer check was planned before the full run but was not done (V17). An automatic audit found that 0.6–24.6% of the quotes, depending on the question, cannot be found in the input ([release_2026-12-20/README.md](release_2026-12-20/README.md)).
+- **Requested compact JSON was not produced** in 14,478 of 14,487 responses. Every response parsed (V18).
+- **Low power:** a project-date has 4 to 15 positives. On 36 test dates, the smallest gain the test detects with power 0.8 is about 0.15 recall (M5).
+- **Not every identifier was masked:** git hashes, SVN revision numbers, URLs, `#` references and e-mail addresses reached the LLM in about 10% of the inputs checked (M11). Qwen3 may also have seen these public projects in training.
+- **RQ1's development intervals are file-level,** because that snapshot release had no fix-commit columns (M3).
+- **Decisions after results:**
+  - The settings were not frozen in a committed file before the test (V23).
+  - The research questions were restated after the test had been run (V24).
+  - Every such decision is dated in [deviations_from_draft.md](deviations_from_draft.md).
+
+## History
+- The project first ran the draft method on two pilot projects (manifoldcf and cayenne). That method had re-scoring models, ridge selectors and swap rules, and its pilot test was opened early (deviation D6).
+- Methodology v2 replaced it. The draft method's code, its releases, the pilot test labels and the analyses that led to methodology v2 are on the branch [`old-method`](https://github.com/LanayaC/cs588-defect-prediction/tree/old-method), which is kept for reference and not merged.

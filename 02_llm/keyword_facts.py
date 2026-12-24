@@ -50,7 +50,8 @@ FACTS = {   # column -> (input kind, pattern(s))
 
 
 # methodology-v2 (change M13): keyword version of the commit `type` answer, frozen from
-# analysis_2026-12-16/scripts/17_commit_type_vs_keywords.py (written before its results were seen).
+# analysis_2026-12-16/scripts/17_commit_type_vs_keywords.py on branch old-method (written before its results
+# were seen).
 # First rule that matches the lower-cased message wins, in the order cleanup, fix, behavior_change;
 # else unclear. On the pilot it did about as well as the LLM's type (0-2 files either way).
 KW_TYPE = {

@@ -1,25 +1,11 @@
-# 03_models - Models
-Will hold the LightGBM base model, the 2 ridge selectors (one per history
-type) and the 2 LightGBM re-scoring models.
-Trained model files are not stored here.
+# 03_models: data loading and learners
 
 | File | What it does |
 |---|---|
-| `dev_data.py` | The only way to load snapshot rows: oldest and middle dates only. Asking for the newest 3 dates (final test) raises an error. |
-| `base_model.py` | Base model: LightGBM on the six facts, one model per project, trained on the oldest dates (200 trees, learning rate 0.05, 31 leaves, at least 20 files per leaf, seed 42, deterministic, no class weights). Scores the middle dates. |
-
-Run from the repo root: `.venv/Scripts/python.exe 03_models/base_model.py`
-Outputs (git-ignored): `saved_models/base_<project>.txt`,
-`outputs/03_models/base_scores_<project>.parquet`.
-
-Status: base model done; selectors and re-scoring models not started.
-
-## Methodology v2
-| File | What it does |
-|---|---|
-| `dev_data.py` | Now also: `load_dev(..., label="label" or "label_clean")` (label_clean refused for the pilot), a `fix_commits` column (the fix commits behind each positive), the project lists, and `load_test()`, which reads the test labels and refuses unless `PROTOCOL.md` is frozen. |
-| `learners.py` | Base-model candidates (change M6): `draft` (the model above, unchanged), `small` (4 leaves, early stopping on the last training date), `small_pct` (`small` on within-date percentiles), `logreg` (numpy logistic regression on log(1 + x)). Each has `fit(train_df, columns)` and `predict(df)`. |
+| `dev_data.py` | The only way to load snapshot rows for modelling. `load_dev(project, groups, label=...)` reads the oldest and middle dates only; asking for the newest 3 dates (the final test) raises an error, and the parquet row filter never reads them. `label` is `label_clean` (the study's label) or `label` (the sensitivity check); `label_clean` is refused for the pilot, which has no hand labels. It also returns `fix_commits` (the fix commits behind each positive, for commit-level intervals), holds the project lists, and gives `load_newest_features` (the test rows without any label) and `load_test` (the test labels, read only by `04_eval/evaluate_final.py`). |
+| `learners.py` | The base-model candidates (M6): `draft` (the draft's LightGBM, 200 trees, 31 leaves), `small` (LightGBM with 4 leaves, at least 50 files per leaf, early stopping on the last training date; the study's model), `small_pct` (`small` on within-date percentiles), `logreg` (numpy logistic regression on log(1 + x)). Each has `fit(train_df, columns)` and `predict(df)`; all are deterministic (`seeds.LIGHTGBM`). |
 | `model_io.py` | Saves a fitted learner in a portable format (LightGBM text model; logistic regression as JSON) and loads it back with the same scores. No pickle. Used by `04_eval/base_models.py`. |
 
-`base_model.py`, `rescore_model.py` and `selector.py` are the draft's models. They are kept unchanged to
-reproduce the pilot results; methodology-v2 trains no selector or re-scoring model (changes M12, M14).
+There is no training script here: the runners in `04_eval/` fit the learners on each date's training rows. The base models fit on each project's development dates are committed in [../release_2026-12-19/base_models/](../release_2026-12-19/base_models/README.md).
+
+The draft method's base, re-scoring and selector models are on the branch `old-method`.

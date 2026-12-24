@@ -14,7 +14,8 @@
 
 Why: the draft model memorises (AUC 0.98 on training files against 0.74 and 0.67 on dev dates;
 dev log loss is best at 10-50 trees, weak point C1). One untuned small setting raised the no-LLM
-control's AUC by 0.05 to 0.17 (IMPLEMENTATION_PLAN.md section 2.1). Settings are fixed here, not tuned.
+control's AUC by 0.05 to 0.17 (IMPLEMENTATION_PLAN.md section 2.1, branch old-method). Settings are
+fixed here, not tuned.
 All learners are deterministic (seed seeds.LIGHTGBM, one thread).
 """
 import lightgbm as lgb

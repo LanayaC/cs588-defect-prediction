@@ -1,6 +1,7 @@
 # Running Qwen and reading its confidence
 
-Status: prepared and tested without a model. Qwen has not been run yet.
+The study's run: 14,491 inputs with Qwen3-8B-AWQ on 2026-12-20; its record is in
+[../release_2026-12-20/README.md](../release_2026-12-20/README.md).
 
 ## What is pinned (02_llm/llm_config.json)
 | What | Value |
@@ -8,7 +9,7 @@ Status: prepared and tested without a model. Qwen has not been run yet.
 | Model | `Qwen/Qwen3-8B-AWQ`, revision `4da05a8edb55c6046cce958586c33b61da07bb79`; SHA-256 of the weights, tokenizer and configs recorded |
 | vLLM | 0.35.0 (pins torch 2.14.0, xgrammar 0.2.9); `02_llm/requirements-gpu.txt` |
 | Decoding | greedy: temperature 0, top_p 1, top_k 0 (off), min_p 0, repetition penalty 1, seed 0 |
-| Output | at most 300 tokens; JSON forced by the prompt's schema (no extra whitespace or keys) |
+| Output | at most 300 tokens; JSON forced by the prompt's schema, no extra keys; compact JSON requested (`disable_any_whitespace`), but most responses of the study's run have extra spacing (deviation V18) |
 | Logprobs | top 20 per generated token; `logprobs_mode` `raw_logprobs` |
 | Model defaults | `generation_config: "vllm"`. The model's own file asks for temperature 0.6, top_p 0.95, top_k 20; it is ignored |
 | Thinking | off: chat template rendered with `enable_thinking=false` (adds an empty `<think></think>` block) |
@@ -34,9 +35,11 @@ Their versions and hashes are in `prompts/versions.json`. Each saved response an
    version or setting gives new keys; old responses stay under their own keys.
 
 ## Confidence: the probability of each answer
-- **Answers come before the quotes.** The schema puts the answers first
-  (`{"high_risk_kind":"yes",...,"evidence":{...}}`). Each answer's probability is therefore the
-  model's reading of the text, not a judgement made after it wrote its own quote.
+- **Quotes come before the answers** (`fix_item` v3, `commit_message` v2). The schema asks for a
+  quote from the input before each answer (`{"high_risk_kind_quote":"...",...,"high_risk_kind":"yes",...}`),
+  so the model points at its evidence first, and the output holds no placeholder text it could copy
+  (M11). The draft prompts put the answers first (`{"high_risk_kind":"yes",...,"evidence":{...}}`);
+  `llm.parse_response` reads both layouts.
 - **Each answer value has its own token** (checked with the pinned tokenizer):
   - "yes" and "no" are single tokens (ids 9693 and 2152).
   - The four type values start with different tokens: `fix`, `behavior`, `cleanup`, `unc`.
@@ -75,7 +78,8 @@ Their versions and hashes are in `prompts/versions.json`. Each saved response an
      `llm_config.json`. This changes every request key, by design.
    - Record the outcome here.
 5. **Full run:** `python 02_llm/run_qwen.py`.
-   - Size: 4,341 requests, 2.79 M prompt tokens.
+   - Size, for the 12 projects: 14,491 inputs, 14,487 distinct requests (four inputs render to the
+     same request after truncation).
    - It writes `data/llm/answers.parquet`.
 6. **Archive:** zip `data/llm/responses/` and `data/llm/runs/` with a date onto the team
    Drive. They are the study's record of the LLM step.
@@ -85,7 +89,10 @@ Greedy decoding on another GPU, driver or batch mix can still change a token, be
 floating-point differences. The saved responses are what the study used. Anyone with the
 same inputs, prompts and settings reads them by key and gets the same answers.
 
-## Run record (2026-12-15, RTX 5070 Ti 16 GB, WSL2 Ubuntu 24.04, driver 616.92)
+## Environment record: the pilot run with the draft prompts (2026-12-15, RTX 5070 Ti 16 GB, WSL2 Ubuntu 24.04, driver 616.92)
+This first run used the draft prompts (`fix_item` v2, `commit_message` v1) on the pilot's 4,341 inputs.
+Its answers belong to the draft method (branch `old-method`). It is kept here for the setup notes and
+the repeatability check.
 - **Environment:** Python 3.13.1, vLLM 0.35.0, torch 2.14.0+cu130 (sm_120 supported).
   `requirements-gpu.txt` cannot be installed as written: vllm 0.35.0 needs numba 0.65.0, which
   needs numpy < 2.5, and the file pins numpy 2.5.5. Installed with an override to numpy 2.4.6;
@@ -102,24 +109,23 @@ same inputs, prompts and settings reads them by key and gets the same answers.
 - **Full run (run 20261215T105353Z):** 4,321 new responses in about 7 minutes; with the smoke test,
   4,341/4,341 saved. JSON parsed 100%, every finish reason `stop`, every answer covered.
 
-## Methodology v2: arms and one cache
-- **History arm:** prompts `fix_item` v3 and `commit_message` v2 (evidence first). Their request keys differ
-  from the draft's, so the whole history arm is generated again: `run_qwen.py` (default `--arm history`).
-- **Report arm (not run in this study, 2026-12-19):** prompt `report_files` v1, one call per (open report, date): `run_qwen.py --arm reports`.
-  - Inputs: `data/llm/report_inputs.parquet`.
-  - Each request's schema keeps only that report's candidates (`F01`...`Fn`), and `max_tokens` is 400
-    (`llm_config.json`, `report_arm`).
-  - Answers: `report_answers.parquet`.
-- Both arms share `data/llm/responses/`. Zip it after each run. The order of the runs, and the checks before
-  them, are in [../PLAN.md](../PLAN.md) (Phases 4a and 4b).
+## Methodology v2: the study's run
+- The prompts `fix_item` v3 and `commit_message` v2 change every request key, so the whole history was
+  generated again: `run_qwen.py` on one NVIDIA L40S, 2026-12-20.
+- All 14,491 inputs got complete, valid JSON answers. The 160 review items gave the same answers,
+  probabilities and quotes on a second run.
+- The run ran before the two-reviewer check of the answers (deviation V17).
+- The responses, the run records and the answers are kept in a private backup: the inputs contain
+  developer e-mail addresses from the bug trackers.
+- Record and evidence audit: [../release_2026-12-20/README.md](../release_2026-12-20/README.md).
 
 ## Without a GPU: the hosted backend (`run_openrouter.py`)
 - **What it is:** the same inputs, prompt versions and JSON schemas, sent to one fixed OpenRouter provider
   (`llm_config_openrouter.json`): `qwen/qwen3.5-9b`, provider `primeintellect/bf16` with no fallback, thinking
   off, temperature 0, top-20 logprobs. The provider accepts no seed.
 - **It is not the pinned model** (Qwen3.5-9B in bf16 on a hosted server, not Qwen3-8B-AWQ on our vLLM).
-  Results from it are a deviation: record it in PROTOCOL.md (LLM backend row) and `deviations_from_draft.md`.
-  Use one backend for a whole run.
+  Use it only to try the pipeline: no reported result uses it (deviation V15). Use one backend for a
+  whole run.
 - **Cache:** each request is keyed by the sha256 of everything that defines it (backend, model, provider,
   sampling, schema, prompt id/version/hash, messages) and saved in `data/llm/responses/`; the keys never
   collide with the vLLM ones. Reruns send only the missing requests. A manifest per run (counts, cost,
@@ -132,6 +138,3 @@ same inputs, prompts and settings reads them by key and gets the same answers.
   .venv/Scripts/python.exe 02_llm/run_openrouter.py --limit 20     # read 5 answers by hand
   .venv/Scripts/python.exe 02_llm/run_openrouter.py
   ```
-- **Pilot run (2026-12-19, run openrouter-20261219T095339Z):** 4,341 history inputs (manifoldcf, cayenne),
-  4 minutes, $0.23, no failures; JSON parsed 100%, the evidence before the answers in 100%, no answer cut
-  by `max_tokens`, every answer's probability covered.

@@ -1,9 +1,13 @@
 # EDA report: SmartSHARK 2.2, manifoldcf + cayenne
 
-Status: first full pass, 2026-11-26. **The final test is still closed.** No label, fix count or
-other outcome was computed for the newest 3 dates. For those dates the EDA used only file
-counts, LOC, and history from before each date. Every number below can be reproduced with
-the scripts in this folder (see "How to reproduce").
+First full pass, 2026-11-26, on the pilot projects for the draft method. At the time, the pilot's final test was
+still closed. No label, fix count or other outcome was computed for the newest 3 dates; for those dates the EDA
+used only file counts, LOC, and history from before each date. Every number below can be reproduced with the
+scripts in this folder (see "How to reproduce").
+
+The draft's hand-check step (`06_manual_inputs.py`, the C2 sample in `hand_labels/`) is on the branch
+`old-method`, with the rest of the draft method. The study itself runs on 12 other projects
+(IMPLEMENTED_METHODOLOGY.md, M1).
 
 ## 1. Data and project choice
 - **Source.** SmartSHARK 2.2 small (https://doi.org/10.25625/MLODEH), restored into a portable
@@ -187,7 +191,6 @@ bash 01_data/mongo.sh start                       # portable MongoDB 4.4 (see 01
 .venv/Scripts/python.exe 01_data/eda/03_snapshot_eda.py
 .venv/Scripts/python.exe 01_data/eda/04_lineage_check.py
 .venv/Scripts/python.exe 01_data/eda/05_text_eda.py      # needs data/tokenizer/tokenizer.json
-.venv/Scripts/python.exe 01_data/eda/06_manual_inputs.py
 .venv/Scripts/python.exe 01_data/eda/07_check_snapshots.py  # parquet vs this report; exit 1 on mismatch
 ```
 Outputs (tables, plots, logs) go to `outputs/eda/` (git-ignored).

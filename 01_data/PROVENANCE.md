@@ -8,18 +8,25 @@
   **MD5 `3603ff0ad49ce74517c149c3f6dffcaa`** (published value). `python reproduce.py --from-dump`
   checks it before restoring.
 - **Restore:** MongoDB 4.4.29 with MongoDB database tools 100.9.5 (`01_data/mongo.sh`).
-- **Projects:** manifoldcf and cayenne. Their git repositories come from the dump itself
-  (GridFS collection `repository_data`, `01_data/extract_repos.py`). Nothing else is downloaded.
+- **Projects:** the 12 method projects and the pilot (manifoldcf, cayenne). Their git repositories
+  come from the dump itself (GridFS collection `repository_data`, `01_data/extract_repos.py`).
+  Nothing else is downloaded.
 
 ## Derived data (what every later step reads)
-- Built with `01_data/extract_repos.py`, `build_snapshots.py` and `export_tables.py --csv` at
-  commit `e863e1963de2ab59c5f8475ba6fa2d3f023edca6` (branch data-analysis, 2026-11-27). These
-  scripts have not changed since.
+- Built with `01_data/extract_repos.py`, `build_snapshots.py` and `export_tables.py --csv`.
+  The pilot's files were built at commit `e863e1963de2ab59c5f8475ba6fa2d3f023edca6` (branch
+  data-analysis, 2026-11-27). The 12 method projects were built with the rules of `DATA_RULES.md`
+  (branch hand-labelled-data, 2026-12-17) and rebuilt with the fix-commit columns before the
+  evaluation of 2026-12-20.
 - All parquet files were written by pyarrow 26.0.1 (`created_by` in the file metadata), the
   version in `requirements.lock`.
 - Shared with the team as a dated zip on the team Google Drive. Data is never in git.
-- **Checksums:** SHA-256 of all 14 files in `01_data/data_checksums.sha256`. Check with
-  `python 01_data/checksums.py --check`.
+- **Checksums:** SHA-256 of 50 files in `01_data/data_checksums.sha256`: the pilot's export tables,
+  the snapshots of the 14 projects, and the build logs of the 12 method projects. Check with `python 01_data/checksums.py --check`.
+  The text export of the 12 method projects (2026-12-19), from which the LLM inputs were built, is
+  not in this list.
+
+The table below lists the pilot's files (2026-11-27).
 
 | File | Rows | Bytes |
 |---|---:|---:|
@@ -38,7 +45,6 @@ The `.csv` files in `data/export/` are copies of the same tables, for teammates.
 - **Tokenizer and chat template:** Qwen/Qwen3-8B-AWQ at revision
   `4da05a8edb55c6046cce958586c33b61da07bb79`. `python reproduce.py --only tokenizer` downloads
   them into `data/tokenizer/`; their SHA-256 values are in `02_llm/llm_config.json`.
-- **Hand-label sample (C2):** `hand_labels/c2_sample_ids.csv`, committed (ids only, seed 42).
 
 ## Rebuilding from the dump
 Parquet bytes can differ when rebuilt with other library versions or on another OS. The
