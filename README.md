@@ -10,11 +10,13 @@ We predict which production Java files of an Apache project will receive a valid
 
 ## Results at a glance
 
-| RQ | Development dates (rolling, 88 project-dates) | Final test (newest 3 dates, 36 project-dates) |
-|---|---|---|
-| RQ1 | **Partly.** Small LightGBM + Equation 1 (recall 0.287) clearly beats random (0.197), smallest first (0.191) and largest first (0.177). It is not clearly different from the change and past-fix rankings, and past fixes is ahead (0.314, +0.025, −0.028 to +0.079). [release_2026-12-19](release_2026-12-19/README.md), section 2 | TODO(test-release) |
-| RQ2 | **No difference found (FAIL).** `llm` 0.285 against `base` 0.287: −0.002 (−0.039 to +0.036). 7.5% of the retrained shuffles reach `llm`; the rule needs fewer than 5%. [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md) | TODO(test-release) |
-| RQ3 | **No strategy is clearly best.** Top-scored, random and boundary picking differ by at most 0.016 at any budget, and no interval excludes 0. Same file | TODO(test-release) |
+On the development dates (rolling over the middle dates, 88 project-dates). The final test on the newest 3 dates is not part of this branch.
+
+| RQ | Result |
+|---|---|
+| RQ1 | **Partly.** Small LightGBM + Equation 1 (recall 0.287) clearly beats random (0.197), smallest first (0.191) and largest first (0.177). It is not clearly different from the change and past-fix rankings, and past fixes is ahead (0.314, +0.025, −0.028 to +0.079). [release_2026-12-19](release_2026-12-19/README.md), section 2 |
+| RQ2 | **No difference found (FAIL).** `llm` 0.285 against `base` 0.287: −0.002 (−0.039 to +0.036). 7.5% of the retrained shuffles reach `llm`; the rule needs fewer than 5%. [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md) |
+| RQ3 | **No strategy is clearly best.** Top-scored, random and boundary picking differ by at most 0.016 at any budget, and no interval excludes 0. Same file |
 
 - Recall is the share of bug-fix files found in the first 20% of lines, averaged over project-dates.
 - Intervals are 95% bootstrap intervals; the RQ1 development intervals are file-level, all others commit-level.
@@ -51,7 +53,6 @@ Details: [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) (every change 
 | [04_eval/](04_eval/README.md) | Metrics, rankings, the evaluation harness, statistics, and the runners of Phases 2–7 |
 | [release_2026-12-19/](release_2026-12-19/README.md) | The base models of the 12 projects and the Phase 3 tables (RQ1; no LLM) |
 | [release_2026-12-20/](release_2026-12-20/README.md) | The Qwen3-8B run record, the evidence audit, and the development results of RQ2 and RQ3 |
-| TODO(test-release) | The final test |
 | `reproduce.py` | Runs every stage in order |
 | `study_settings.py`, `seeds.py` | The study's settings and every random seed |
 | `.python-version`, `requirements.lock`, `requirements.txt` | Python 3.13.1, the full package lock, and the direct dependencies |
