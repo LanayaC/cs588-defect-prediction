@@ -21,7 +21,7 @@ On the development dates (rolling over the middle dates, 88 project-dates). The 
 - Recall is the share of bug-fix files found in the first 20% of lines, averaged over project-dates.
 - Intervals are 95% bootstrap intervals; the RQ1 development intervals are file-level, all others commit-level.
 - RQ2's primary comparison wins only if the gain is at least 0.02 and its interval is above 0 (deviation V21).
-- The Qwen answers have not yet been checked by two reviewers (deviation V17), so every LLM result is provisional.
+- The Qwen answers were checked by two reviewers after the full run (V17, [hand_labels/](hand_labels/README.md)): commit type meets the kappa ≥ 0.6 rule; of the fix questions (20 items), `partial_fix` fails it.
 
 ## Method in brief
 - **Data:** SmartSHARK 2.2. There are 12 Apache projects with hand-validated bug-fix lines: ant-ivy, commons-math, wss4j, commons-configuration, commons-vfs, opennlp, commons-compress, parquet-mr, giraph, commons-jcs, commons-net and santuario-java.
@@ -151,7 +151,7 @@ Then copy `data/llm/responses/` back and run `reproduce.py --from llm-run`.
 - `release_2026-12-20/` holds the development tables of RQ2 and RQ3 and the boundary strategy (deviation V20), with its own tests.
 
 ## Limitations
-- **The Qwen answers are not yet hand-checked.** The two-reviewer check was planned before the full run but was not done (V17). An automatic audit found that 0.6–24.6% of the quotes, depending on the question, cannot be found in the input ([release_2026-12-20/README.md](release_2026-12-20/README.md)).
+- **The hand check came after the full run (V17), and only partly passes.** Commit type: the reviewers agree at kappa 0.61 (0.51 to 0.71), and Qwen agrees with each at 0.70 and 0.72. The fix questions have only 20 items, so their kappas say little, and `partial_fix` fails the rule (0.23). The prompts could not be revised after it ([hand_labels/README.md](hand_labels/README.md)). An automatic audit found that 0.6–24.6% of the quotes, depending on the question, cannot be found in the input ([release_2026-12-20/README.md](release_2026-12-20/README.md)).
 - **Requested compact JSON was not produced** in 14,478 of 14,487 responses. Every response parsed (V18).
 - **Low power:** a project-date has 4 to 15 positives. On 36 test dates, the smallest gain the test detects with power 0.8 is about 0.15 recall (M5).
 - **Not every identifier was masked:** git hashes, SVN revision numbers, URLs, `#` references and e-mail addresses reached the LLM in about 10% of the inputs checked (M11). Qwen3 may also have seen these public projects in training.

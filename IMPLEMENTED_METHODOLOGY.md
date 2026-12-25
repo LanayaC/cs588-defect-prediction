@@ -223,7 +223,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
 - **The LLM run** (2026-12-20; [release_2026-12-20/README.md](release_2026-12-20/README.md)):
   - Setup: the pinned Qwen3-8B-AWQ on vLLM 0.35.0, on one NVIDIA L40S.
   - All 14,491 inputs (12,465 commits and 2,026 fixes) got complete, valid JSON answers.
-  - It ran before the two-reviewer hand check (V17), so the answers are provisional.
+  - It ran before the two-reviewer hand check (V17). The check was done afterwards; see M11.
 - **Result on the 12 projects (RQ2)** (2026-12-20; [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md)). Setup: dev dates, `label_clean`, 88 project-dates, commit-level intervals. Each project has its own small LightGBM + Equation 1, refit for each date, and `base` is that model without the LLM facts. **FAIL.**
 
   | Row | Recall at 20% | `llm` minus row (95% interval) |
@@ -262,7 +262,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
   - **Masking:** the issue keys of all 12 projects are masked (`IVY-`, `MATH-`, `WSS-`, `CONFIGURATION-`, `VFS-`, `OPENNLP-`, `COMPRESS-`, `PARQUET-`, `GIRAPH-`, `JCS-`, `NET-`, `SANTUARIO-`), plus every key prefix found in the exported issues. `WSS4J-` is masked too, because one wss4j commit message misspells its key as "WSS4J-126".
 - **Prompt versions:** `fix_item` v3 and `commit_message` v2, each with its SHA-256 in `02_llm/prompts/versions.json`. The old versions are listed in its history.
 - **Code:** `02_llm/build_inputs.py` (`KNOWN_PREFIXES`, `key_pattern`), `02_llm/prompts/`, `02_llm/llm.py`.
-- **Not done: the hand check before the full run** (kappa ≥ 0.6 between two people). Qwen3-8B was run on every input first (V17). Human validation is pending, so the LLM results are provisional.
+- **Hand check, after the full run** (kappa ≥ 0.6 between two people; V17: Qwen3-8B was run on every input first). Done on 2026-12-22 by two reviewers (`hand_labels/`, 2026-12-22, on the local Qwen3-8B answers, V26): commit type meets the rule (reviewers kappa 0.61; Qwen 0.70 and 0.72 with each); the fix questions have only 20 items and `partial_fix` fails it (0.23). The prompts could not be revised after it, because the run and the test came first. Details: [hand_labels/README.md](hand_labels/README.md).
 - **Evidence audit** (automatic, [release_2026-12-20/README.md](release_2026-12-20/README.md)):
   - Unmatched-quote rates, per field: 0.6% of the non-empty `type` quotes and 24.6% of the `cause_unclear` quotes cannot be found in the input.
   - 33 affirmative `cause_unclear` answers quote wording from the prompt that is not in the input. This led to the check without those facts (V19).
@@ -365,7 +365,7 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 |---|---|
 | A learned selector (ridge or any other model) for M14 | Dropped: files are picked by the base score or at random (M14) |
 | B1: pilot test labels with git renames | A post-mortem of the pilot only; it changes nothing in the new test (`04_eval/final_labels.py` on `old-method`) |
-| M11 hand check before the full run | Not done before the run (V17); still pending |
+| M11 hand check before the full run | Not done before the run (V17); done after it on 2026-12-22 (`hand_labels/`); `partial_fix` fails the rule |
 | B3: a second, SZZ-based label | Threat to validity only; the SZZ field in the 2.2 dump would have to be checked first |
 | Jev-style decision models, trained decision-tree controls | Discussed and dropped |
 

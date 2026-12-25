@@ -114,7 +114,8 @@ the repeatability check.
   generated again: `run_qwen.py` on one NVIDIA L40S, 2026-12-20.
 - All 14,491 inputs got complete, valid JSON answers. The 160 review items gave the same answers,
   probabilities and quotes on a second run.
-- The run ran before the two-reviewer check of the answers (deviation V17).
+- The run ran before the two-reviewer check of the answers (deviation V17). The check was done on
+  2026-12-22, on the local rerun's answers (V26): [../hand_labels/README.md](../hand_labels/README.md).
 - The responses, the run records and the answers are kept in a private backup: the inputs contain
   developer e-mail addresses from the bug trackers.
 - Record and evidence audit: [../release_2026-12-20/README.md](../release_2026-12-20/README.md).
