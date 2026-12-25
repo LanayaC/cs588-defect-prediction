@@ -69,7 +69,7 @@ Their versions and hashes are in `prompts/versions.json`. Each saved response an
    run manifest (`data/llm/runs/<run_id>.json`) with the versions, GPU and pip freeze.
 3. **Check these 20:**
    - the JSON parses
-   - the answers come before the evidence (schema order kept)
+   - the quotes come before the answers (schema order kept: evidence first, M11)
    - both values appear in the top 20 at each answer token (`covered`)
    - the probabilities are not all 0 or 1
 4. **Check repeatability:** move those 20 responses aside and run again. Text and token ids

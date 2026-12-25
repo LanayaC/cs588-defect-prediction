@@ -242,6 +242,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
   - **`label` (sensitivity):** `llm` 0.266 against `base` 0.281, −0.016 (−0.058, +0.026); 57.5% of the shuffles reach `llm`. FAIL.
   - **Without the two `cause_unclear` facts (V19):** 0.283, no different from `llm` or `base`.
   - **What this does not show:** that Qwen has no effect. The interval still allows a gain or a loss of about 0.04.
+- **Final test (RQ2)** (2026-12-22; [release_2026-12-22/test_results.md](release_2026-12-22/test_results.md)). Setup: the newest 3 dates, 29 project-dates with a bug-fix file, models trained on all dev dates, answers from the local llama.cpp rerun (V26). **No win:** `llm` 0.394 against `base` 0.300, +0.094 (−0.001, +0.191). It beats `random3` but not `counts` or `nonllm`, 3% of the 100 shuffles reach it, and it is not clearly ahead of past fixes (+0.071, −0.060 to +0.209). The `rounded` control scores 0.463 (+0.163, +0.088 to +0.240), so small changes in the facts move the trees a lot. The gain sits deeper in the list (recall@30% +0.116, Popt +0.035) than at the top (recall@10% −0.042). On `label`: +0.050 (−0.007, +0.134).
 - **Earlier runs, not reported:** before the Qwen3-8B run, the pipeline was tried on answers from a hosted Qwen3.5-9B (V15). Those answers were provisional, and their results are not part of the study.
 
 ### M10. Facts as "any" and "share", near-zero set to 0

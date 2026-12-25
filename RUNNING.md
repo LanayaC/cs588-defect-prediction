@@ -255,6 +255,12 @@ The facts per file and date (`data/llm/history_facts.parquet`):
    - Every start is logged in `run_log.csv`, and a repeated run prints a warning.
 4. **Do not re-run with changed settings.** If something has to change, it is a deviation, reported next to the first result.
 
+**Done on 2026-12-22** ([release_2026-12-22/](release_2026-12-22/README.md)). The machine that ran the test did not have the 20 December vLLM answers. Qwen3-8B was therefore rerun on it through llama.cpp (deviation V26), and `history_facts.py` and Phase 5 were rerun before the test:
+```
+.venv/Scripts/python.exe 02_llm/run_openrouter.py --config 02_llm/llm_config_local.json   # needs llama-server on port 8080
+.venv/Scripts/python.exe 02_llm/history_facts.py
+```
+
 **What `evaluate_final.py` reports** (`outputs/study/test/`):
 
 | Row | What it is | Why it is reported |
