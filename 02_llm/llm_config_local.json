@@ -1,0 +1,21 @@
+{
+  "note": "Local alternative to the pinned vLLM run (llm_config.json) for a Windows GPU machine: Qwen3-8B, official GGUF Q4_K_M (Qwen/Qwen3-8B-GGUF @ 7c41481f57cb95916b40956ab2f0b139b296d974, sha256 d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785), served by llama.cpp llama-server b13628 (CUDA 13.5, Windows x64) with --jinja. Same model family and size, prompts, schemas and greedy decoding as the pinned run, but llama.cpp and a 4-bit GGUF instead of vLLM 0.35.0 and AWQ: a deviation (V26), reported as such.",
+  "backend": "llamacpp",
+  "url": "http://127.0.0.1:8080/v1/chat/completions",
+  "api_key_env": null,
+  "model": "Qwen3-8B-Q4_K_M",
+  "chat_template_kwargs": {"enable_thinking": false},
+  "sampling": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "max_tokens": 300,
+    "logprobs": true,
+    "top_logprobs": 20,
+    "seed": 0
+  },
+  "report_max_tokens": 400,
+  "strict_schema": true,
+  "workers": 4,
+  "retries": 2,
+  "timeout_s": 600
+}
