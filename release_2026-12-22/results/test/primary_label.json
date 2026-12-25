@@ -1,0 +1,149 @@
+{
+ "label": "label",
+ "projects": [
+  "ant-ivy",
+  "commons-math",
+  "wss4j",
+  "commons-configuration",
+  "commons-vfs",
+  "opennlp",
+  "commons-compress",
+  "parquet-mr",
+  "giraph",
+  "commons-jcs",
+  "commons-net",
+  "santuario-java"
+ ],
+ "project_dates": 36,
+ "project_dates_with_positives": 30,
+ "dominant_dates_left_out_in_breakdown": 13,
+ "history": {
+  "llm_minus_base": 0.04981481481481482,
+  "ci": [
+   -0.007093045843045836,
+   0.1339728136414369
+  ],
+  "beats_controls": {
+   "counts": false,
+   "random3": true,
+   "nonllm": false
+  },
+  "llm_minus_past_fixes": 0.05977492877492877,
+  "llm_minus_past_fixes_ci": [
+   -0.07103362182597893,
+   0.19165253150121794
+  ],
+  "beats_past_fixes": false,
+  "share_of_shuffles_at_least_llm": 0.04
+ },
+ "primary": {
+  "comparison": "history:llm vs base",
+  "difference": 0.04981481481481482,
+  "ci_low": -0.007093045843045836,
+  "ci_high": 0.1339728136414369,
+  "win_rule_recall": 0.02,
+  "wins": false
+ },
+ "claims": {
+  "improves_on_base": false,
+  "gain_is_from_the_llm": false,
+  "helps_in_practice": false
+ },
+ "budgets": [
+  {
+   "budget": 0.05,
+   "base_recall_20": 0.351001221001221,
+   "counts_recall_20": 0.351001221001221,
+   "top_recall_20": 0.346001221001221,
+   "random_recall_20": 0.3337379934879935,
+   "random_draws_q025": 0.32018772893772895,
+   "random_draws_q975": 0.35689606227106224,
+   "top_minus_random": 0.012263227513227512,
+   "ci_low": -0.01090722687400319,
+   "ci_high": 0.060593289049891155,
+   "wilcoxon_p": 0.3516845703125,
+   "cliffs_delta": 0.03222222222222222,
+   "grouped_by_commits": true,
+   "llm_files": 22.666666666666668,
+   "share_readable_read": 0.10979548320719838,
+   "top_llm_items": 123.66666666666667,
+   "random_llm_items": 56.68611111111111
+  },
+  {
+   "budget": 0.1,
+   "base_recall_20": 0.351001221001221,
+   "counts_recall_20": 0.351001221001221,
+   "top_recall_20": 0.3936202686202686,
+   "random_recall_20": 0.3351387871387871,
+   "random_draws_q025": 0.2913484432234432,
+   "random_draws_q975": 0.38118309930809924,
+   "top_minus_random": 0.05857407407407408,
+   "ci_low": 0.012764157585468141,
+   "ci_high": 0.12821321419482629,
+   "wilcoxon_p": 0.3192291259765625,
+   "cliffs_delta": 0.06111111111111111,
+   "grouped_by_commits": true,
+   "llm_files": 46.0,
+   "share_readable_read": 0.2244008559641219,
+   "top_llm_items": 209.38888888888889,
+   "random_llm_items": 114.59305555555557
+  },
+  {
+   "budget": 0.2,
+   "base_recall_20": 0.351001221001221,
+   "counts_recall_20": 0.351001221001221,
+   "top_recall_20": 0.4008160358160358,
+   "random_recall_20": 0.3481494708994709,
+   "random_draws_q025": 0.31243640618640617,
+   "random_draws_q975": 0.3991262210012209,
+   "top_minus_random": 0.05266656491656491,
+   "ci_low": 0.01465839370564896,
+   "ci_high": 0.10508951039269683,
+   "wilcoxon_p": 0.17425537109375,
+   "cliffs_delta": 0.042222222222222223,
+   "grouped_by_commits": true,
+   "llm_files": 92.63888888888889,
+   "share_readable_read": 0.4532610999645886,
+   "top_llm_items": 333.5,
+   "random_llm_items": 230.93055555555554
+  },
+  {
+   "budget": 0.5,
+   "base_recall_20": 0.351001221001221,
+   "counts_recall_20": 0.351001221001221,
+   "top_recall_20": 0.4008160358160358,
+   "random_recall_20": 0.3889602157102157,
+   "random_draws_q025": 0.3651447395197395,
+   "random_draws_q975": 0.41694235856735856,
+   "top_minus_random": 0.011855820105820102,
+   "ci_low": -0.004181694056694057,
+   "ci_high": 0.028953871366574842,
+   "wilcoxon_p": 0.89111328125,
+   "cliffs_delta": 0.0033333333333333335,
+   "grouped_by_commits": true,
+   "llm_files": 190.47222222222223,
+   "share_readable_read": 0.8962785404302268,
+   "top_llm_items": 536.0833333333334,
+   "random_llm_items": 491.46527777777777
+  },
+  {
+   "budget": 1.0,
+   "base_recall_20": 0.351001221001221,
+   "counts_recall_20": 0.351001221001221,
+   "top_recall_20": 0.4008160358160358,
+   "random_recall_20": 0.4008160358160358,
+   "random_draws_q025": NaN,
+   "random_draws_q975": NaN,
+   "top_minus_random": 0.0,
+   "ci_low": NaN,
+   "ci_high": NaN,
+   "wilcoxon_p": NaN,
+   "cliffs_delta": NaN,
+   "grouped_by_commits": NaN,
+   "llm_files": 221.55555555555554,
+   "share_readable_read": 1.0,
+   "top_llm_items": 595.8611111111111,
+   "random_llm_items": 595.8611111111111
+  }
+ ]
+}

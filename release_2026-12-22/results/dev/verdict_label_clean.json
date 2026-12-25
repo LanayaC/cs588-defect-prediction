@@ -1,0 +1,33 @@
+{
+ "arm": "history",
+ "label": "label_clean",
+ "learner": "small",
+ "ranking": "eq1",
+ "training": "per_project",
+ "projects": [
+  "ant-ivy",
+  "commons-math",
+  "wss4j",
+  "commons-configuration",
+  "commons-vfs",
+  "opennlp",
+  "commons-compress",
+  "parquet-mr",
+  "giraph",
+  "commons-jcs",
+  "commons-net",
+  "santuario-java"
+ ],
+ "llm_recall_20": 0.286061254975364,
+ "beats": {
+  "base": false,
+  "counts": false,
+  "random3": false,
+  "nonllm": false,
+  "past_fixes": false
+ },
+ "rounded_still_beats_counts": false,
+ "share_of_shuffles_at_least_llm": 0.0,
+ "shuffles": 40,
+ "pass": false
+}

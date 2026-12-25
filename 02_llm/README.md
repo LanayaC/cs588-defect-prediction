@@ -45,7 +45,7 @@ Run everything through `reproduce.py` (see the root README), or one stage with, 
 - **Run:** Qwen3-8B-AWQ on one NVIDIA L40S, 2026-12-20. Every one of the 14,491 inputs (12,465 commits and 2,026 fixes) got a complete, valid JSON answer.
 - **Record:** the run record and the automatic evidence audit are in [../release_2026-12-20/README.md](../release_2026-12-20/README.md).
 - **Not committed:** the inputs and answers. The inputs contain developer e-mail addresses from the bug trackers.
-- **Provisional:** the answers have not yet been checked by two reviewers (deviation V17).
+- **Hand check:** done after the run (V17) by two reviewers (`hand_labels/`, 2026-12-22, on the local Qwen3-8B answers, V26): commit type meets the rule (reviewers kappa 0.61; Qwen 0.70 and 0.72 with each); the fix questions have only 20 items and `partial_fix` fails it (0.23); see [../hand_labels/README.md](../hand_labels/README.md).
 
 ## Optional: the hosted backend (no GPU)
 `run_openrouter.py` sends the same inputs, prompts and schemas to one fixed OpenRouter provider (`llm_config_openrouter.json`: `qwen/qwen3.5-9b` on `primeintellect/bf16`, thinking off, temperature 0, top-20 logprobs). It writes the same `answers.parquet`.

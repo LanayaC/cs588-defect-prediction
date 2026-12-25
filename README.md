@@ -10,7 +10,9 @@ We predict which production Java files of an Apache project will receive a valid
 
 ## Results at a glance
 
-On the development dates (rolling over the middle dates, 88 project-dates). The final test on the newest 3 dates is not part of this branch.
+### Development dates
+
+Rolling over the middle dates, 88 project-dates.
 
 | RQ | Result |
 |---|---|
@@ -18,10 +20,20 @@ On the development dates (rolling over the middle dates, 88 project-dates). The 
 | RQ2 | **No difference found (FAIL).** `llm` 0.285 against `base` 0.287: −0.002 (−0.039 to +0.036). 7.5% of the retrained shuffles reach `llm`; the rule needs fewer than 5%. [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md) |
 | RQ3 | **No strategy is clearly best.** Top-scored, random and boundary picking differ by at most 0.016 at any budget, and no interval excludes 0. Same file |
 
+### Final test
+
+The newest 3 dates of the 12 projects, opened once on 2026-12-22: 36 project-dates, 16,732 file-dates, 147 bug-fix files; 29 project-dates have at least one. The Qwen answers come from a local llama.cpp rerun of Qwen3-8B (deviation V26). Details: [release_2026-12-22/test_results.md](release_2026-12-22/test_results.md).
+
+| RQ | Result |
+|---|---|
+| RQ1 | **Partly, as on development.** `base` 0.300 clearly beats random (0.193) and smallest first (0.173). Changes in the last 12 months (0.364) and past fixes (0.325) are ahead of it, without a clear interval. |
+| RQ2 | **No win (inconclusive).** `llm` 0.394 against `base` 0.300: +0.094 (−0.001 to +0.191), so the interval just includes 0. 3% of the shuffles reach `llm`, and it beats `random3`, but not `counts`, `nonllm` or past fixes. The `rounded` control (the same facts to 2 decimals) scores higher, 0.463, so part of the gain is unstable. On `label`: +0.050 (−0.007 to +0.134). |
+| RQ3 | **Top picking keeps the test's gain at 10% of files.** Top-scored picking reaches the full 0.394 at a 10% budget; random picking is at 0.310 there and 0.382 at 50%. Top − random is +0.084 (+0.016 to +0.151) at 10% and +0.059 (+0.018 to +0.102) at 20%. Because the RQ2 gain itself is not a win, this shows where the gain sits, not that reading helps. |
+
 - Recall is the share of bug-fix files found in the first 20% of lines, averaged over project-dates.
 - Intervals are 95% bootstrap intervals; the RQ1 development intervals are file-level, all others commit-level.
 - RQ2's primary comparison wins only if the gain is at least 0.02 and its interval is above 0 (deviation V21).
-- The Qwen answers have not yet been checked by two reviewers (deviation V17), so every LLM result is provisional.
+- The Qwen answers were checked by two reviewers after the full run (V17, [hand_labels/](hand_labels/README.md)): commit type meets the kappa ≥ 0.6 rule; of the fix questions (20 items), `partial_fix` fails it.
 
 ## Method in brief
 - **Data:** SmartSHARK 2.2. There are 12 Apache projects with hand-validated bug-fix lines: ant-ivy, commons-math, wss4j, commons-configuration, commons-vfs, opennlp, commons-compress, parquet-mr, giraph, commons-jcs, commons-net and santuario-java.
@@ -53,6 +65,9 @@ Details: [IMPLEMENTED_METHODOLOGY.md](IMPLEMENTED_METHODOLOGY.md) (every change 
 | [04_eval/](04_eval/README.md) | Metrics, rankings, the evaluation harness, statistics, and the runners of Phases 2–7 |
 | [release_2026-12-19/](release_2026-12-19/README.md) | The base models of the 12 projects and the Phase 3 tables (RQ1; no LLM) |
 | [release_2026-12-20/](release_2026-12-20/README.md) | The Qwen3-8B run record, the evidence audit, and the development results of RQ2 and RQ3 |
+| [release_2026-12-22/](release_2026-12-22/README.md) | The final test: tables for RQ1–RQ3 and the development rerun with the local answers (V26) |
+| [hand_labels/](hand_labels/README.md) | The two reviewers' answers for 160 items and the agreement (kappa) with Qwen |
+| [analysis_2026-12-23/](analysis_2026-12-23/README.md) | Scripts behind the numbers in the presentation (training rows, item cases, caps, examples, every metric) |
 | `reproduce.py` | Runs every stage in order |
 | `study_settings.py`, `seeds.py` | The study's settings and every random seed |
 | `.python-version`, `requirements.lock`, `requirements.txt` | Python 3.13.1, the full package lock, and the direct dependencies |
@@ -149,9 +164,11 @@ Then copy `data/llm/responses/` back and run `reproduce.py --from llm-run`.
 `.gitignore` keeps data out of git (`data/`, `outputs/`, `*.csv`, `*.parquet`). The dated release folders are the exception: they are force-added on purpose. They hold models, aggregate tables and run records, but no LLM input text, no LLM answers and no per-file test labels.
 - `release_2026-12-19/` lists a SHA-256 for every file in `SHA256SUMS`: `sha256sum -c SHA256SUMS` from inside the folder.
 - `release_2026-12-20/` holds the development tables of RQ2 and RQ3 and the boundary strategy (deviation V20), with its own tests.
+- `release_2026-12-22/` holds the final test's tables and run log, with a `SHA256SUMS`.
 
 ## Limitations
-- **The Qwen answers are not yet hand-checked.** The two-reviewer check was planned before the full run but was not done (V17). An automatic audit found that 0.6–24.6% of the quotes, depending on the question, cannot be found in the input ([release_2026-12-20/README.md](release_2026-12-20/README.md)).
+- **The hand check came after the full run (V17), and only partly passes.** Commit type: the reviewers agree at kappa 0.61 (0.51 to 0.71), and Qwen agrees with each at 0.70 and 0.72. The fix questions have only 20 items, so their kappas say little, and `partial_fix` fails the rule (0.23). The prompts could not be revised after it ([hand_labels/README.md](hand_labels/README.md)). An automatic audit found that 0.6–24.6% of the quotes, depending on the question, cannot be found in the input ([release_2026-12-20/README.md](release_2026-12-20/README.md)).
+- **The test's answers come from a different engine (V26).** The machine that ran the test did not have the 20 December vLLM answers, so Qwen3-8B was rerun there through llama.cpp with a 4-bit GGUF: same inputs, prompts and greedy decoding, but the answers can differ. On the development dates the result is the same (`llm` 0.286 against 0.285 with the vLLM answers).
 - **Requested compact JSON was not produced** in 14,478 of 14,487 responses. Every response parsed (V18).
 - **Low power:** a project-date has 4 to 15 positives. On 36 test dates, the smallest gain the test detects with power 0.8 is about 0.15 recall (M5).
 - **Not every identifier was masked:** git hashes, SVN revision numbers, URLs, `#` references and e-mail addresses reached the LLM in about 10% of the inputs checked (M11). Qwen3 may also have seen these public projects in training.

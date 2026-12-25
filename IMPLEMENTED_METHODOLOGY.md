@@ -223,7 +223,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
 - **The LLM run** (2026-12-20; [release_2026-12-20/README.md](release_2026-12-20/README.md)):
   - Setup: the pinned Qwen3-8B-AWQ on vLLM 0.35.0, on one NVIDIA L40S.
   - All 14,491 inputs (12,465 commits and 2,026 fixes) got complete, valid JSON answers.
-  - It ran before the two-reviewer hand check (V17), so the answers are provisional.
+  - It ran before the two-reviewer hand check (V17). The check was done afterwards; see M11.
 - **Result on the 12 projects (RQ2)** (2026-12-20; [release_2026-12-20/development_results.md](release_2026-12-20/development_results.md)). Setup: dev dates, `label_clean`, 88 project-dates, commit-level intervals. Each project has its own small LightGBM + Equation 1, refit for each date, and `base` is that model without the LLM facts. **FAIL.**
 
   | Row | Recall at 20% | `llm` minus row (95% interval) |
@@ -242,6 +242,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
   - **`label` (sensitivity):** `llm` 0.266 against `base` 0.281, −0.016 (−0.058, +0.026); 57.5% of the shuffles reach `llm`. FAIL.
   - **Without the two `cause_unclear` facts (V19):** 0.283, no different from `llm` or `base`.
   - **What this does not show:** that Qwen has no effect. The interval still allows a gain or a loss of about 0.04.
+- **Final test (RQ2)** (2026-12-22; [release_2026-12-22/test_results.md](release_2026-12-22/test_results.md)). Setup: the newest 3 dates, 29 project-dates with a bug-fix file, models trained on all dev dates, answers from the local llama.cpp rerun (V26). **No win:** `llm` 0.394 against `base` 0.300, +0.094 (−0.001, +0.191). It beats `random3` but not `counts` or `nonllm`, 3% of the 100 shuffles reach it, and it is not clearly ahead of past fixes (+0.071, −0.060 to +0.209). The `rounded` control scores 0.463 (+0.163, +0.088 to +0.240), so small changes in the facts move the trees a lot. The gain sits deeper in the list (recall@30% +0.116, Popt +0.035) than at the top (recall@10% −0.042). On `label`: +0.050 (−0.007, +0.134).
 - **Earlier runs, not reported:** before the Qwen3-8B run, the pipeline was tried on answers from a hosted Qwen3.5-9B (V15). Those answers were provisional, and their results are not part of the study.
 
 ### M10. Facts as "any" and "share", near-zero set to 0
@@ -262,7 +263,7 @@ There is no M8: it was a second LLM arm, withdrawn before it was run (deviations
   - **Masking:** the issue keys of all 12 projects are masked (`IVY-`, `MATH-`, `WSS-`, `CONFIGURATION-`, `VFS-`, `OPENNLP-`, `COMPRESS-`, `PARQUET-`, `GIRAPH-`, `JCS-`, `NET-`, `SANTUARIO-`), plus every key prefix found in the exported issues. `WSS4J-` is masked too, because one wss4j commit message misspells its key as "WSS4J-126".
 - **Prompt versions:** `fix_item` v3 and `commit_message` v2, each with its SHA-256 in `02_llm/prompts/versions.json`. The old versions are listed in its history.
 - **Code:** `02_llm/build_inputs.py` (`KNOWN_PREFIXES`, `key_pattern`), `02_llm/prompts/`, `02_llm/llm.py`.
-- **Not done: the hand check before the full run** (kappa ≥ 0.6 between two people). Qwen3-8B was run on every input first (V17). Human validation is pending, so the LLM results are provisional.
+- **Hand check, after the full run** (kappa ≥ 0.6 between two people; V17: Qwen3-8B was run on every input first). Done on 2026-12-22 by two reviewers (`hand_labels/`, 2026-12-22, on the local Qwen3-8B answers, V26): commit type meets the rule (reviewers kappa 0.61; Qwen 0.70 and 0.72 with each); the fix questions have only 20 items and `partial_fix` fails it (0.23). The prompts could not be revised after it, because the run and the test came first. Details: [hand_labels/README.md](hand_labels/README.md).
 - **Evidence audit** (automatic, [release_2026-12-20/README.md](release_2026-12-20/README.md)):
   - Unmatched-quote rates, per field: 0.6% of the non-empty `type` quotes and 24.6% of the `cause_unclear` quotes cannot be found in the input.
   - 33 affirmative `cause_unclear` answers quote wording from the prompt that is not in the input. This led to the check without those facts (V19).
@@ -365,7 +366,7 @@ Fix recency, design-pattern roles from class names, and history signals that rea
 |---|---|
 | A learned selector (ridge or any other model) for M14 | Dropped: files are picked by the base score or at random (M14) |
 | B1: pilot test labels with git renames | A post-mortem of the pilot only; it changes nothing in the new test (`04_eval/final_labels.py` on `old-method`) |
-| M11 hand check before the full run | Not done before the run (V17); still pending |
+| M11 hand check before the full run | Not done before the run (V17); done after it on 2026-12-22 (`hand_labels/`); `partial_fix` fails the rule |
 | B3: a second, SZZ-based label | Threat to validity only; the SZZ field in the 2.2 dump would have to be checked first |
 | Jev-style decision models, trained decision-tree controls | Discussed and dropped |
 

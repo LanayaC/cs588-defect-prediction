@@ -69,7 +69,7 @@ Their versions and hashes are in `prompts/versions.json`. Each saved response an
    run manifest (`data/llm/runs/<run_id>.json`) with the versions, GPU and pip freeze.
 3. **Check these 20:**
    - the JSON parses
-   - the answers come before the evidence (schema order kept)
+   - the quotes come before the answers (schema order kept: evidence first, M11)
    - both values appear in the top 20 at each answer token (`covered`)
    - the probabilities are not all 0 or 1
 4. **Check repeatability:** move those 20 responses aside and run again. Text and token ids
@@ -114,7 +114,8 @@ the repeatability check.
   generated again: `run_qwen.py` on one NVIDIA L40S, 2026-12-20.
 - All 14,491 inputs got complete, valid JSON answers. The 160 review items gave the same answers,
   probabilities and quotes on a second run.
-- The run ran before the two-reviewer check of the answers (deviation V17).
+- The run ran before the two-reviewer check of the answers (deviation V17). The check was done on
+  2026-12-22, on the local rerun's answers (V26): [../hand_labels/README.md](../hand_labels/README.md).
 - The responses, the run records and the answers are kept in a private backup: the inputs contain
   developer e-mail addresses from the bug trackers.
 - Record and evidence audit: [../release_2026-12-20/README.md](../release_2026-12-20/README.md).

@@ -30,6 +30,7 @@ import os
 import sys
 import time
 import urllib.error
+from pathlib import Path
 import urllib.request
 
 import pandas as pd
@@ -40,15 +41,16 @@ from run_qwen import FILES
 CONFIG = llm.HERE / "llm_config_openrouter.json"
 
 
-def load_config() -> dict:
-    return json.loads(llm.read_text(CONFIG))
+def load_config(path=None) -> dict:
+    return json.loads(llm.read_text(Path(path) if path else CONFIG))
 
 
 def make_request(cfg: dict, prompt: dict, text: str) -> dict:
     """Everything that defines one hosted generation; its sha256 keys the cache."""
     return {
-        "backend": cfg["backend"], "model": cfg["model"], "provider": cfg["provider"],
-        "reasoning": cfg["reasoning"],
+        "backend": cfg["backend"], "model": cfg["model"], "provider": cfg.get("provider"),
+        "reasoning": cfg.get("reasoning"),
+        **({"chat_template_kwargs": cfg["chat_template_kwargs"]} if cfg.get("chat_template_kwargs") else {}),
         "sampling": dict(cfg["sampling"]),
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": prompt["id"], "strict": cfg["strict_schema"],
@@ -73,10 +75,11 @@ def build_requests(cfg: dict, inputs: pd.DataFrame):
 
 def call(cfg: dict, req: dict, api_key: str) -> dict:
     """One API call -> the response in the cache's form (text, tokens, byte lengths, top logprobs)."""
-    body = {"model": req["model"], "messages": req["messages"], "provider": req["provider"],
-            "reasoning": req["reasoning"], "response_format": req["response_format"], **req["sampling"]}
-    http = urllib.request.Request(cfg["url"], data=json.dumps(body).encode("utf-8"),
-                                  headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+    body = {"model": req["model"], "messages": req["messages"], "response_format": req["response_format"],
+            **{k: req[k] for k in ("provider", "reasoning", "chat_template_kwargs") if req.get(k) is not None},
+            **req["sampling"]}
+    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {api_key}"} if api_key else {})}
+    http = urllib.request.Request(cfg["url"], data=json.dumps(body).encode("utf-8"), headers=headers)
     with urllib.request.urlopen(http, timeout=cfg["timeout_s"]) as r:
         out = json.load(r)
     if "error" in out:
@@ -154,14 +157,15 @@ def collect(rows: pd.DataFrame, inputs: pd.DataFrame) -> pd.DataFrame:
 
 def main(argv):
     f_inputs, f_requests, f_answers = FILES
-    cfg = load_config()
+    cfg = load_config(argv[argv.index("--config") + 1] if "--config" in argv else None)
     inputs = pd.read_parquet(llm.LLM_DATA / f_inputs)
     rows, reqs = build_requests(cfg, inputs)
     rows["saved"] = [llm.response_path(k).exists() for k in rows.key]
-    rows.drop(columns="saved").to_parquet(llm.LLM_DATA / f_requests.replace(".parquet", "_openrouter.parquet"), index=False)
+    rows.drop(columns="saved").to_parquet(llm.LLM_DATA / f_requests.replace(".parquet", f"_{cfg['backend']}.parquet"),
+                                          index=False)
 
-    print(f"Backend {cfg['backend']}: model {cfg['model']}, provider {cfg['provider']['only']}, "
-          f"reasoning {cfg['reasoning']}, temperature {cfg['sampling']['temperature']}")
+    print(f"Backend {cfg['backend']}: model {cfg['model']}, provider {(cfg.get('provider') or {}).get('only')}, "
+          f"reasoning {cfg.get('reasoning')}, temperature {cfg['sampling']['temperature']}")
     for (k, pid, ver), x in rows.groupby(["kind", "prompt_id", "prompt_version"]):
         print(f"  {k:6s} prompt {pid} {ver}: {len(x):,} requests, {int(x.saved.sum()):,} saved, "
               f"{int((~x.saved).sum()):,} missing; about {x.n_chars.sum() / 4 / 1e6:.2f}M input tokens (chars / 4)")
@@ -171,11 +175,11 @@ def main(argv):
     if "--dry-run" in argv:
         return 0
     if len(todo):
-        api_key = os.environ.get(cfg["api_key_env"])
-        if not api_key:
+        api_key = os.environ.get(cfg["api_key_env"]) if cfg.get("api_key_env") else None
+        if cfg.get("api_key_env") and not api_key:
             print(f"{len(todo):,} responses are missing and {cfg['api_key_env']} is not set.")
             return 2
-        run_id = "openrouter-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        run_id = cfg["backend"] + "-" + dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         t0 = time.time()
         n, cost, errors = generate_missing(cfg, todo, reqs, run_id, api_key)
         d = llm.LLM_DATA / "runs"

@@ -151,13 +151,13 @@ Check the output:
 ```
 Check that no issue key is left in the inputs. `02_llm/test_inputs.py` checks the pattern; also spot-check 20 inputs by hand.
 
-**Step 2: hand check (M11; two people, before the full run).** This step is manual and has no script.
+**Step 2: hand check (M11; two people, before the full run).** Answering is manual; `hand_labels/agreement.py` computes the kappas.
 - Draw a sample of 160 items from the 12 projects' **oldest** dates, with seed 42.
 - Two people answer the prompt's questions without seeing the LLM answer.
 - Compute kappa between the two people, and between each person and the LLM.
 - **Rule:** kappa ≥ 0.6, and the prompt is frozen. Otherwise revise it at most twice, each time with a new version, and report both.
 
-**Not done before the 2026-12-20 run (V17).** The answers are provisional until it is done.
+**Done on 2026-12-22, after the full run (V17)**, on the local Qwen3-8B answers (V26); see [hand_labels/README.md](hand_labels/README.md). Commit type: reviewers agree at kappa 0.61 (0.51 to 0.71) and Qwen agrees with each at 0.70 and 0.72. The three fix questions have only 20 items; `partial_fix` fails the rule (0.23). The prompts could not be revised, because the run and the test came first: reported as a limitation.
 
 **Step 3: Qwen run (GPU machine).** Copy `data/llm/inputs.parquet` and `data/tokenizer/`, then:
 ```
@@ -254,6 +254,12 @@ The facts per file and date (`data/llm/history_facts.parquet`):
    - The script runs the primary label, then the secondary label, on the 12 projects.
    - Every start is logged in `run_log.csv`, and a repeated run prints a warning.
 4. **Do not re-run with changed settings.** If something has to change, it is a deviation, reported next to the first result.
+
+**Done on 2026-12-22** ([release_2026-12-22/](release_2026-12-22/README.md)). The machine that ran the test did not have the 20 December vLLM answers. Qwen3-8B was therefore rerun on it through llama.cpp (deviation V26), and `history_facts.py` and Phase 5 were rerun before the test:
+```
+.venv/Scripts/python.exe 02_llm/run_openrouter.py --config 02_llm/llm_config_local.json   # needs llama-server on port 8080
+.venv/Scripts/python.exe 02_llm/history_facts.py
+```
 
 **What `evaluate_final.py` reports** (`outputs/study/test/`):
 
